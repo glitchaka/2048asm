@@ -1,0 +1,23 @@
+CC ?= gcc
+SDL_LIBS ?= $(shell pkg-config --libs sdl2 2>/dev/null || echo -lSDL2)
+CLANG ?= clang
+LLD ?= lld-link
+.PHONY: all test windows clean
+all: jelly-merge-linux
+jelly-merge-linux: game.S
+	$(CC) -O2 -g $< $(SDL_LIBS) -o $@
+test: jelly-merge-linux
+	SDL_VIDEODRIVER=dummy ./jelly-merge-linux --self-test
+windows: JellyMerge.exe
+SDL2.lib: SDL2.def
+	$(LLD) /lib /def:$< /machine:x64 /out:$@
+kernel32.lib: kernel32.def
+	$(LLD) /lib /def:$< /machine:x64 /out:$@
+game-win.o: game.S
+	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
+win_entry.o: win_entry.S
+	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
+JellyMerge.exe: game-win.o win_entry.o SDL2.lib kernel32.lib
+	$(LLD) /subsystem:windows /entry:win_entry /machine:x64 /out:$@ $^
+clean:
+	rm -f jelly-merge-linux JellyMerge.exe *.o *.lib
