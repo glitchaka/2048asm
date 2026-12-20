@@ -2,14 +2,22 @@
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Sin fuentes C/C++, JavaScript ni motor físico externo.
 
-## v0.3.0 — Motor de líquido particulado
+## v0.4.0 — Renderizado e interacción
+
+- Canvas SDL2 de 960 × 1520, filtrado lineal al tamaño de ventana; siluetas metaball evaluadas a doble resolución, bordes del recipiente curvos y tipografía antialias mediante sprites de glifos incrustados. No se distribuye ningún archivo de fuente.
+- Indicador persistente del elemento seleccionado, con doble contorno y etiqueta SELECTED.
+- Clic selecciona sin disparar; se exige arrastre de al menos 10 unidades lógicas con el botón izquierdo mantenido y liberación correspondiente. Se ignoran eventos sintéticos táctiles, liberaciones duplicadas, repeticiones de teclado y eventos de otros dispositivos. La pérdida de foco cancela el lanzamiento.
+- Guía de trayectoria punteada durante el arrastre, no flecha; predicción de vuelo libre, no de rebotes.
+- Pruebas de estados de entrada integradas en `--self-test`. SDL2 >= 2.0.12.
+
+## Motor de líquido particulado
 
 - Reemplaza completamente la física de esferas y mallas elásticas de v0.2. Las piezas son conjuntos de partículas con posiciones y velocidades independientes, sin radios de colisión globales, muelles permanentes, vértices fijos ni forma de reposo circular.
 - Presión por separación local, cohesión de corto alcance, mezcla viscosa de velocidades y gravedad. Una rejilla espacial de 16 px limita las búsquedas de vecinos. Tres subpasos por cuadro y cuatro iteraciones de presión por subpaso.
 - La cohesión entre componentes desconectados favorece su reunión; no obliga a volver a una esfera. Las partículas pueden deslizarse, reorganizarse y ocupar huecos.
 - La fusión cambia la propiedad de las partículas existentes. Una curva de tamaño por valor ajusta su densidad visual y escala la nube existente; no crea una nueva esfera. El número de partículas se conserva entre fusiones, pero se remuestrea al fusionar para evitar que las piezas crezcan exponencialmente de área.
-- Silueta renderizada a resolución de un píxel mediante un campo escalar de partículas (metaballs), recortada al interior del recipiente.
-- Lanzamiento vectorial: arrastrar desde una de las tres piezas en cualquier dirección. Longitud del arrastre = potencia, con límites; el ángulo no está restringido a la vertical. Flecha de dirección durante el arrastre. Las piezas parten de una nube aplanada y el movimiento posterior lo determina la física.
+- Silueta renderizada a resolución sublógica de medio píxel mediante un campo escalar de partículas (metaballs), recortada al interior del recipiente.
+- Lanzamiento vectorial: arrastrar desde una de las tres piezas en cualquier dirección. Longitud del arrastre = potencia, con límites; el ángulo no está restringido a la vertical. Guía punteada durante el arrastre. Las piezas parten de una nube aplanada y el movimiento posterior lo determina la física.
 
 ## Ejecutar
 
@@ -18,7 +26,7 @@ Descargas: https://github.com/glitchaka/2048asm/releases
 - Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
 - Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
 
-Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento deja caer. Teclado: 1–3 seleccionan la pieza, izquierda/derecha desplazan el origen del lanzamiento por teclado, Espacio deja caer, R reinicia, Esc sale.
+Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, izquierda/derecha desplazan el origen del lanzamiento por teclado, Espacio deja caer, R reinicia, Esc sale.
 
 ## Compilar y probar
 
@@ -36,7 +44,7 @@ Windows x64 (compilación cruzada con Clang y LLD):
 make windows
 ```
 
-Junto al EXE se necesita SDL2.dll x64 de SDL2. El ejecutable admite `--self-test` también en Windows, sin depender del CRT. Para pruebas sin ventana: `SDL_VIDEODRIVER=dummy`.
+Junto al EXE se necesita SDL2.dll x64 de SDL2. Los sprites tipográficos se rasterizaron a partir de Lato Medium; aviso de licencia en `NOTICE-LATO.txt`. El ejecutable admite `--self-test` también en Windows, sin depender del CRT. Para pruebas sin ventana: `SDL_VIDEODRIVER=dummy`.
 
 ## Alcance y validación
 

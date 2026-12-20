@@ -15,3 +15,13 @@ EXPORTS
     SDL_DestroyRenderer
     SDL_DestroyWindow
     SDL_Quit
+    SDL_SetHint
+    SDL_CreateTexture
+    SDL_DestroyTexture
+    SDL_SetTextureScaleMode
+    SDL_SetTextureBlendMode
+    SDL_SetTextureColorMod
+    SDL_UpdateTexture
+    SDL_SetRenderTarget
+    SDL_RenderCopy
+    SDL_CaptureMouse

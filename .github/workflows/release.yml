@@ -1,4 +1,4 @@
-name: Release v0.3.0
+name: Release v0.4.0
 on:
   push:
     branches: [main]
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release-v0.3.0
+  group: release-v0.4.0
   cancel-in-progress: false
 jobs:
   build:
@@ -37,11 +37,11 @@ jobs:
           dll="$(find sdl -type f -iname SDL2.dll -print -quit)"
           test -n "$dll"
           cp "$dll" dist/windows/SDL2.dll
-          cp JellyMerge.exe README.md dist/windows/
+          cp JellyMerge.exe README.md NOTICE-LATO.txt dist/windows/
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL/release-${SDL_VERSION}/LICENSE.txt" -o dist/windows/SDL2-LICENSE.txt
-          cp jelly-merge-linux README.md dist/linux/
-          (cd dist/windows && zip ../2048asm-v0.3.0-windows-x64.zip ./*)
-          tar -C dist/linux -czf dist/2048asm-v0.3.0-linux-x64.tar.gz .
+          cp jelly-merge-linux README.md NOTICE-LATO.txt dist/linux/
+          (cd dist/windows && zip ../2048asm-v0.4.0-windows-x64.zip ./*)
+          tar -C dist/linux -czf dist/2048asm-v0.4.0-linux-x64.tar.gz .
           file dist/windows/JellyMerge.exe dist/windows/SDL2.dll dist/linux/jelly-merge-linux
           (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -66,7 +66,7 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          Expand-Archive -LiteralPath 'dist/2048asm-v0.3.0-windows-x64.zip' -DestinationPath windows -Force
+          Expand-Archive -LiteralPath 'dist/2048asm-v0.4.0-windows-x64.zip' -DestinationPath windows -Force
           $exe = (Resolve-Path 'windows/JellyMerge.exe').Path
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
           if (-not $process.WaitForExit(60000)) {
@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: v0.3.0
+      TAG: v0.4.0
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -99,4 +99,4 @@ jobs:
             echo "Release already exists; refusing to overwrite published binaries."
             exit 1
           fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.3.0 — Particle liquid" --notes "Nuevo motor de líquido particulado x86-64: sin mallas elásticas ni círculos rígidos, con presión, viscosidad, cohesión y contornos metaball. Lanzamiento vectorial en 360 grados. La fusión conserva la nube deformada y aplica una curva de tamaño por nivel. Linux y Windows superan las pruebas automatizadas. Windows: extraer ZIP y ejecutar JellyMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar el runtime SDL2. La física es una aproximación de partículas, no una reproducción exacta del motor original." dist/2048asm-v0.3.0-windows-x64.zip dist/2048asm-v0.3.0-linux-x64.tar.gz dist/SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.4.0 — Smooth rendering and input" --notes "Renderizado a doble resolución con filtrado lineal, tipografía suavizada, indicador de selección y guía punteada. Un clic selecciona; solo un arrastre intencional y su liberación disparan. Motor particulado x86-64 y pruebas automatizadas de entrada. Linux y Windows superan las pruebas automatizadas. Windows: extraer ZIP y ejecutar JellyMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar el runtime SDL2. La física es una aproximación de partículas, no una reproducción exacta del motor original." dist/2048asm-v0.4.0-windows-x64.zip dist/2048asm-v0.4.0-linux-x64.tar.gz dist/SHA256SUMS.txt
