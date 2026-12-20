@@ -4,10 +4,11 @@ Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador 
 
 ## v0.5.0 — Gráficos y apuntado con teclado
 
-- Contornos vectoriales rasterizados con cobertura alfa; texturas para el recipiente y las piezas de selección, cobertura fraccionaria del campo de partículas para las masas en movimiento.
-- Glifos de alta resolución, con las mismas dimensiones lógicas del texto.
-- Las cuatro flechas ajustan el vector de lanzamiento. La guía punteada muestra la trayectoria; Espacio lanza en esa dirección. Mantener Espacio no repite el disparo. Ratón: clic selecciona; arrastrar y soltar lanza.
-- El motor y la interfaz siguen escritos en ensamblador; la generación de máscaras gráficas es un paso de compilación con Python, Pillow, CairoSVG y Lato. No son dependencias del ejecutable.
+- La forma de las piezas de selección y el recipiente provienen de contornos vectoriales originales rasterizados con cobertura alfa; se componen mediante texturas SDL2. No se dibujan con óvalos o segmentos escalonados. Las superficies dinámicas usan cobertura fraccionaria calculada a partir del campo escalar y su gradiente; se recortan contra la máscara suavizada del recipiente.
+- Glifos tipográficos de mayor resolución, conservando las dimensiones lógicas del texto. Los mapas de cobertura están incrustados en el ensamblador; los scripts de generación son opcionales, sin dependencia en tiempo de ejecución.
+- Flechas: ajustar las componentes X e Y del vector de lanzamiento. La longitud controla la potencia y el ángulo determina la dirección. La trayectoria punteada se actualiza sin lanzar y permanece visible tras apuntar. Espacio lanza con el vector elegido; mantenerlo pulsado no repite el disparo. La posición de origen permanece en la pieza seleccionada.
+- Ratón: clic selecciona; arrastrar y soltar lanza, con contorno persistente. La pérdida de foco cancela el arrastre.
+- Pruebas de teclado y ratón integradas en `--self-test`, incluyendo velocidades laterales y ascendentes. SDL2 >= 2.0.12.
 
 ## Motor de líquido particulado
 
@@ -15,7 +16,7 @@ Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador 
 - Presión por separación local, cohesión de corto alcance, mezcla viscosa de velocidades y gravedad. Una rejilla espacial de 16 px limita las búsquedas de vecinos. Tres subpasos por cuadro y cuatro iteraciones de presión por subpaso.
 - La cohesión entre componentes desconectados favorece su reunión; no obliga a volver a una esfera. Las partículas pueden deslizarse, reorganizarse y ocupar huecos.
 - La fusión cambia la propiedad de las partículas existentes. Una curva de tamaño por valor ajusta su densidad visual y escala la nube existente; no crea una nueva esfera. El número de partículas se conserva entre fusiones, pero se remuestrea al fusionar para evitar que las piezas crezcan exponencialmente de área.
-- Silueta renderizada a resolución sublógica de medio píxel mediante un campo escalar de partículas (metaballs), recortada al interior del recipiente.
+- Silueta generada a partir del campo escalar de partículas (metaballs), con cobertura alfa fraccionaria, recortada a la máscara del recipiente.
 - Lanzamiento vectorial: arrastrar desde una de las tres piezas en cualquier dirección. Longitud del arrastre = potencia, con límites; el ángulo no está restringido a la vertical. Guía punteada durante el arrastre. Las piezas parten de una nube aplanada y el movimiento posterior lo determina la física.
 
 ## Ejecutar
@@ -25,11 +26,11 @@ Descargas: https://github.com/glitchaka/2048asm/releases
 - Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
 - Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
 
-Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas ajustan el vector (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc sale.
+Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas ajustan el vector de lanzamiento (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc sale.
 
 ## Compilar y probar
 
-Linux (GCC, Make, SDL2 de desarrollo; en Debian/Ubuntu instalar también `python3-pil python3-cairosvg fonts-lato` para generar las máscaras; usar `make PYTHON=/usr/bin/python3` si se usa Python del sistema):
+Linux (GCC, Make, SDL2 de desarrollo):
 
 ```sh
 make
@@ -47,4 +48,4 @@ Junto al EXE se necesita SDL2.dll x64 de SDL2. Los sprites tipográficos se rast
 
 ## Alcance y validación
 
-Es una aproximación de fluido particulado basada en interacciones locales, no un solver Navier–Stokes exacto ni una copia del motor propietario. La curva de tamaño, viscosidad y cohesión se han ajustado a partir de los vídeos de referencia; no se han extraído sus recursos gráficos. Las pruebas deterministas incluyen lanzamiento en las cuatro direcciones cardinales y diagonal ascendente, fusión y remuestreo, conservación del número de partículas sin fusión, viscosidad, separación de distintos valores y 1200 cuadros con lanzamientos repetidos y límites del recipiente. Se ha probado la interacción real mediante arrastre en Linux. La release automatizada prueba además el ejecutable Windows con SDL2 y controlador de vídeo dummy.
+Es una aproximación de fluido particulado basada en interacciones locales, no un solver Navier–Stokes exacto ni una copia del motor propietario. La curva de tamaño, viscosidad y cohesión se han ajustado a partir de los vídeos de referencia; no se han extraído sus recursos gráficos. Las pruebas deterministas incluyen lanzamiento en las cuatro direcciones cardinales y diagonal ascendente, fusión y remuestreo, conservación del número de partículas sin fusión, viscosidad, separación de distintos valores y 1200 cuadros con lanzamientos repetidos y límites del recipiente. Se ha probado la interacción real mediante arrastre y mediante eventos de teclado izquierdo/derecho en Linux. La release automatizada prueba además el ejecutable Windows con SDL2 y controlador de vídeo dummy.

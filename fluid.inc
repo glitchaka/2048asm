@@ -709,6 +709,8 @@ FN physics
     push r15
     cmp dword ptr [rip+over],0
     jne .fp_done
+    cmp dword ptr [rip+power_group],-1
+    jne .fp_done
     cmp dword ptr [rip+cooldown],0
     je .fp_cd
     dec dword ptr [rip+cooldown]
@@ -924,6 +926,14 @@ FN draw_fluid
     lea rax,[rip+colors]
     mov ecx,[r13+LV]
     mov eax,[rax+rcx*4]
+    cmp r12d,[rip+power_hover]
+    jne .df_tint_done
+    cmp dword ptr [rip+power_mode],0
+    je .df_tint_done
+    and eax,0xfefefe
+    shr eax,1
+    add eax,0x7f7f7f
+.df_tint_done:
     mov [rbp-76],eax
     mov eax,[rbp-44]
     max_bound_left = 90

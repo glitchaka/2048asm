@@ -194,6 +194,14 @@ FN draw_shot_guide
     cmp dword ptr [rip+mouse_down],0
     jne .dg_mouse
     mov edi,[rip+key_dx]
+    add edi,[rip+aim]
+    mov esi,[rip+key_dy]
+    add esi,189
+    mov edx,4
+    mov ecx,4
+    mov r8d,0xffd6e8
+    call ellipse
+    mov edi,[rip+key_dx]
     mov esi,[rip+key_dy]
     jmp .dg_vector
 .dg_mouse:

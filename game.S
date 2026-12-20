@@ -134,6 +134,8 @@ shot_y: .zero 4
 key_aim: .zero 4
 key_dx: .zero 4
 key_dy: .zero 4
+key_held: .zero 4
+key_ticks: .zero 4
 selftest: .zero 4
 .align 8
 window: .zero 8
@@ -205,6 +207,9 @@ FN reset_game
     mov dword ptr [rip+key_aim],0
     mov dword ptr [rip+key_dx],0
     mov dword ptr [rip+key_dy],60
+    mov dword ptr [rip+key_held],0
+    mov dword ptr [rip+key_ticks],0
+    call reset_power
     mov dword ptr [rip+queue],1
     mov dword ptr [rip+queue+4],1
     mov dword ptr [rip+queue+8],2
@@ -405,6 +410,7 @@ FN render
     mov r8d,0xffe5ee
     call center_text
     call jar_outline
+    call draw_powers
     /* bodies */
     lea r12,[rip+bodies]
     mov r13d,N
@@ -419,6 +425,8 @@ FN render
     add r12,SZ
     dec r13d
     jnz .re_body
+    cmp dword ptr [rip+power_mode],0
+    jne .re_queue
     /* Guide is visible for drag or persistent keyboard aim. */
     cmp dword ptr [rip+mouse_down],0
     jne .re_guide
@@ -488,6 +496,11 @@ FN render
     inc r12d
     cmp r12d,3
     jl .re_qloop
+    cmp dword ptr [rip+power_mode],0
+    je .re_normalhelp
+    call draw_power_hint
+    jmp .re_status
+.re_normalhelp:
     cmp dword ptr [rip+key_aim],0
     jne .re_keyhelp
     LABEL 282,701,str_help,1,0xc68eac
@@ -496,6 +509,7 @@ FN render
     LABEL 282,701,str_keyaim,1,0xc68eac
 .re_helpdone:
     LABEL 282,721,str_keys,1,0x956b88
+.re_status:
     cmp dword ptr [rip+over],0
     je .re_win
     mov edi,0x160d1a
@@ -554,6 +568,9 @@ set_aim:
     sub eax,ecx
     cmp edi,eax
     cmovg edi,eax
+    mov eax,[rip+aim]
+    sub eax,edi
+    add [rip+key_dx],eax /* preserve absolute target */
     mov [rip+aim],edi
     ret
 #include "input.inc"
@@ -631,7 +648,7 @@ FN main
     mov edx,0x2fff0000
     mov ecx,W
     mov r8d,H
-    mov r9d,0x2024 /* shown + resizable + high DPI */
+    mov r9d,0x2014 /* shown + borderless + high DPI */
     call SDL_CreateWindow_abi
     mov [rip+window],rax
     test rax,rax
@@ -666,6 +683,10 @@ FN main
     mov [rbp-24],eax
     test eax,eax
     jnz .ma_cleanup
+    call test_power
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
     call reset_game
     call drop
     call physics
@@ -675,6 +696,7 @@ FN main
     call SDL_GetTicks_abi
     mov [rbp-20],eax
     call input
+    call aim_tick
     call physics
     call render
     cmp dword ptr [rip+running],0
@@ -721,6 +743,7 @@ FN main
     pop rdi
     END
 #include "fluid.inc"
+#include "power.inc"
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif
