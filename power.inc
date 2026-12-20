@@ -5,9 +5,9 @@ power_hit_r2: .float 144.0
 power_neg: .float -10000.0
 power_pos: .float 10000.0
 power_centers: .long 90,240,390
-power_names: .asciz "4 REROLL"
-pr_remove: .asciz "5 REMOVE"
-pr_move: .asciz "6 MOVE"
+power_names: .asciz "REROLL"
+pr_remove: .asciz "REMOVE"
+pr_move: .asciz "MOVE"
 pr_ready: .asciz "1 LEFT"
 pr_used: .asciz "USED"
 pr_select_remove: .asciz "CLICK A MASS TO REMOVE"
@@ -66,13 +66,19 @@ FN power_activate
     jne .pa_done
     lea rax,[rip+power_charges]
     cmp dword ptr [rax+r12*4-4],0
-    je .pa_done
+    je .pa_empty
     cmp [rip+power_mode],r12d
     jne .pa_change
     call power_cancel
     jmp .pa_done
+.pa_empty:
+    mov edi,4
+    call play_sound
+    jmp .pa_done
 .pa_change:
     call power_cancel
+    mov edi,1
+    call play_sound
     cmp r12d,1
     jne .pa_arm
     xor r13d,r13d
@@ -350,8 +356,7 @@ FN power_motion
     mov eax,[rip+event+8]
     cmp eax,[rip+mouse_window]
     jne .pm_done
-    test dword ptr [rip+event+16],1
-    jz .pm_cancel
+    /* Matching button release or focus loss ends the move. */
     mov edi,[rip+event+20]
     mov esi,[rip+event+24]
     xchg edi,[rip+power_last_x]
@@ -513,6 +518,34 @@ FN test_power
     jne .tp_fail3
     cmp dword ptr [rip+power_charges+4],0
     jne .tp_fail3
+    /* Move using real SDL event records, including stale motion state. */
+    call reset_game
+    call drop
+    mov eax,[rip+pcount]
+    mov [rbp-4],eax
+    mov eax,[rip+particles+X]
+    mov [rbp-8],eax
+    TEST_MOUSE 0x401,390,109,0x101
+    TEST_MOUSE 0x402,390,109,1
+    cmp dword ptr [rip+power_mode],3
+    jne .tp_fail2
+    TEST_MOUSE 0x401,240,189,0x101
+    cmp dword ptr [rip+power_group],0
+    jne .tp_fail2
+    TEST_MOUSE 0x400,290,330,0
+    cmp dword ptr [rip+power_group],0
+    jne .tp_fail2
+    TEST_MOUSE 0x402,300,360,1
+    cmp dword ptr [rip+power_group],-1
+    jne .tp_fail2
+    cmp dword ptr [rip+power_charges+8],0
+    jne .tp_fail2
+    mov eax,[rbp-4]
+    cmp [rip+pcount],eax
+    jne .tp_fail2
+    movss xmm0,[rip+particles+X]
+    comiss xmm0,[rbp-8]
+    jbe .tp_fail2
     xor eax,eax
     END
 .tp_fail1: mov eax,61; END

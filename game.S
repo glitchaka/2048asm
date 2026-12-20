@@ -46,6 +46,14 @@ SDLWRAP SDL_UpdateTexture
 SDLWRAP SDL_SetRenderTarget
 SDLWRAP SDL_RenderCopy
 SDLWRAP SDL_CaptureMouse
+SDLWRAP SDL_InitSubSystem
+SDLWRAP SDL_OpenAudioDevice
+SDLWRAP SDL_PauseAudioDevice
+SDLWRAP SDL_QueueAudio
+SDLWRAP SDL_GetQueuedAudioSize
+SDLWRAP SDL_ClearQueuedAudio
+SDLWRAP SDL_CloseAudioDevice
+SDLWRAP SDL_SetWindowHitTest
 
 .equ N,96
 .equ SZ,32
@@ -261,6 +269,8 @@ FN drop
     call fluid_spawn
     mov dword ptr [rip+launch_vx],0
     mov dword ptr [rip+launch_vy],0
+    mov edi,3
+    call play_sound
     call next_level
     mov ecx,[rip+selected]
     lea rdx,[rip+queue]
@@ -376,6 +386,11 @@ FN render
     call color
     mov rdi,[rip+renderer]
     call SDL_RenderClear_abi
+    cmp dword ptr [rip+menu_active],0
+    je .re_game
+    call draw_menu
+    jmp .re_present
+.re_game:
     /* Reference-like small progress capsules; score stays secondary. */
     mov ecx,[rip+highest]
     mov edi,192
@@ -674,11 +689,27 @@ FN main
     call init_ui
     test eax,eax
     jnz .ma_uifail
+    call init_audio
+    mov rdi,[rip+window]
+    lea rsi,[rip+window_hit_test]
+    xor edx,edx
+    call SDL_SetWindowHitTest_abi
     call reset_game
     mov dword ptr [rip+running],1
     mov dword ptr [rbp-24],0
     cmp dword ptr [rip+selftest],0
-    je .ma_loop
+    jne .ma_test
+    mov dword ptr [rip+menu_active],1
+    jmp .ma_loop
+.ma_test:
+    call test_audio
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
+    call test_menu
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
     call test_input
     mov [rbp-24],eax
     test eax,eax
@@ -696,8 +727,11 @@ FN main
     call SDL_GetTicks_abi
     mov [rbp-20],eax
     call input
+    cmp dword ptr [rip+menu_active],0
+    jne .ma_draw
     call aim_tick
     call physics
+.ma_draw:
     call render
     cmp dword ptr [rip+running],0
     je .ma_cleanup
@@ -712,6 +746,7 @@ FN main
 .ma_uifail:
     mov dword ptr [rbp-24],1
 .ma_cleanup:
+    call close_audio
     call destroy_art
     mov rdi,[rip+glyph_texture]
     test rdi,rdi
@@ -744,6 +779,8 @@ FN main
     END
 #include "fluid.inc"
 #include "power.inc"
+#include "audio.inc"
+#include "menu.inc"
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif

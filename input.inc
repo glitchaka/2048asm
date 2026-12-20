@@ -72,6 +72,11 @@ FN input
 .in_done:
     END
 FN handle_event
+    cmp dword ptr [rip+menu_active],0
+    je .in_dispatch
+    call menu_event
+    jmp input_again
+.in_dispatch:
     mov eax,[rip+event]
     cmp eax,0x100
     je .in_quit
@@ -105,7 +110,7 @@ FN handle_event
     cmp eax,27
     jne .in_key_normal
     cmp dword ptr [rip+power_mode],0
-    je .in_quit
+    je .in_menu
     call power_cancel
     jmp input_again
 .in_key_normal:
@@ -115,14 +120,7 @@ FN handle_event
     jne input_again
     cmp eax,114
     je .in_reset
-    cmp eax,52
-    jb .in_normal_keys
-    cmp eax,54
-    ja .in_normal_keys
-    lea edi,[rax-51]
-    call power_activate
-    jmp input_again
-.in_normal_keys:
+ .in_normal_keys:
     cmp dword ptr [rip+power_mode],0
     jne input_again
     mov eax,[rip+event+20]
@@ -165,8 +163,8 @@ FN handle_event
     mov eax,[rip+event+8]
     cmp eax,[rip+mouse_window]
     jne input_again
-    test dword ptr [rip+event+16],1 /* left button held */
-    jz .in_cancel
+    /* Captured motion can report a stale button mask. The matching UP
+       event or focus loss is authoritative. */
     mov edi,[rip+event+20]
     sub edi,[rip+drag_start]
     mov esi,[rip+event+24]
@@ -186,8 +184,7 @@ FN handle_event
     jne input_again
     cmp byte ptr [rip+event+17],1
     jne input_again
-    cmp dword ptr [rip+event+12],-1 /* synthetic touch mouse */
-    je input_again
+    /* Accept touch-synthesized mouse too; device id is checked on release. */
     cmp dword ptr [rip+mouse_down],0 /* duplicate down */
     jne input_again
     mov edi,[rip+event+20]
@@ -206,7 +203,18 @@ FN handle_event
     mov esi,[rip+event+24]
     call hit_queue
     test eax,eax
-    js input_again
+    jns .in_pick
+    /* Once selected, the whole playing area accepts aim drags. */
+    cmp dword ptr [rip+event+20],44
+    jl input_again
+    cmp dword ptr [rip+event+20],436
+    jg input_again
+    cmp dword ptr [rip+event+24],248
+    jl input_again
+    cmp dword ptr [rip+event+24],684
+    jg input_again
+    mov eax,[rip+selected]
+.in_pick:
     mov [rip+selected],eax
     lea rdx,[rip+qpos]
     mov edi,[rdx+rax*4]
@@ -247,8 +255,7 @@ FN handle_event
     mov eax,[rip+event+8]
     cmp eax,[rip+mouse_window]
     jne input_again
-    cmp dword ptr [rip+mouse_moved],1
-    jne .in_cancel
+    /* Use final release displacement even if no motion event arrived. */
     mov edi,[rip+event+20]
     sub edi,[rip+drag_start]
     mov esi,[rip+event+24]
@@ -279,7 +286,15 @@ FN handle_event
     call cancel_drag
     call reset_game
     jmp input_again
+.in_menu:
+    call power_cancel
+    call cancel_drag
+    mov dword ptr [rip+key_held],0
+    mov dword ptr [rip+menu_active],1
+    jmp input_again
 .in_quit:
+    mov edi,2
+    call play_sound
     call power_cancel
     call cancel_drag
     mov dword ptr [rip+running],0
@@ -425,6 +440,12 @@ FN test_input
     mov eax,[rbp-4]
     cmp [rip+pcount],eax
     jne .ti_fail4
+    /* A coalesced drag with no motion event still launches on release. */
+    call reset_game
+    TEST_MOUSE 0x401,240,189,0x101
+    TEST_MOUSE 0x402,310,310,1
+    cmp dword ptr [rip+pcount],0
+    je .ti_fail4
     /* Small jitter is not a throw. */
     call reset_game
     TEST_MOUSE 0x401,355,189,0x101

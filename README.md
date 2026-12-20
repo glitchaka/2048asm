@@ -2,6 +2,13 @@
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Sin fuentes C/C++, JavaScript ni motor físico externo.
 
+## v0.7.0 — Ventana sin marco, objetivo persistente y poderes
+
+- Ventana SDL sin decoración del sistema; botón X propio y Esc para salir (o cancelar un poder activo).
+- Las flechas desplazan el objetivo en cada cuadro, con aceleración gradual e independencia de la repetición de teclado del sistema. Al cambiar de pieza, se recalcula el vector hacia el mismo punto objetivo. Un marcador muestra el objetivo y la guía muestra la trayectoria prevista.
+- **4 / REROLL:** cambia los tres valores disponibles. **5 / REMOVE:** seleccionar y hacer clic sobre una masa para eliminarla. **6 / MOVE:** arrastrar una masa existente dentro del recipiente; se pausa la simulación mientras se mantiene agarrada y se reanuda al soltar. Las partículas se trasladan juntas sin reconstruir la masa.
+- Cada poder tiene una carga por partida, decisión de balance provisional. Un objetivo inválido o una cancelación sin desplazamiento no consume la carga. Se indica la disponibilidad en pantalla.
+
 ## v0.5.0 — Gráficos y apuntado con teclado
 
 - La forma de las piezas de selección y el recipiente provienen de contornos vectoriales originales rasterizados con cobertura alfa; se componen mediante texturas SDL2. No se dibujan con óvalos o segmentos escalonados. Las superficies dinámicas usan cobertura fraccionaria calculada a partir del campo escalar y su gradiente; se recortan contra la máscara suavizada del recipiente.
@@ -26,7 +33,7 @@ Descargas: https://github.com/glitchaka/2048asm/releases
 - Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
 - Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
 
-Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas ajustan el vector de lanzamiento (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc sale.
+Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas mueven el objetivo (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc cancela un poder activo o vuelve al menú. Los poderes se activan exclusivamente mediante sus botones.
 
 ## Compilar y probar
 
@@ -49,3 +56,7 @@ Junto al EXE se necesita SDL2.dll x64 de SDL2. Los sprites tipográficos se rast
 ## Alcance y validación
 
 Es una aproximación de fluido particulado basada en interacciones locales, no un solver Navier–Stokes exacto ni una copia del motor propietario. La curva de tamaño, viscosidad y cohesión se han ajustado a partir de los vídeos de referencia; no se han extraído sus recursos gráficos. Las pruebas deterministas incluyen lanzamiento en las cuatro direcciones cardinales y diagonal ascendente, fusión y remuestreo, conservación del número de partículas sin fusión, viscosidad, separación de distintos valores y 1200 cuadros con lanzamientos repetidos y límites del recipiente. Se ha probado la interacción real mediante arrastre y mediante eventos de teclado izquierdo/derecho en Linux. La release automatizada prueba además el ejecutable Windows con SDL2 y controlador de vídeo dummy.
+
+## Audio y menú (0.7)
+
+Los cinco MP3 proporcionados están en `audio/`, junto con sus versiones PCM mono S16LE de 22050 Hz. El ensamblador incorpora los PCM con `.incbin`: no se necesitan archivos de audio en tiempo de ejecución. SDL2 reproduce los efectos Start/Continue, seleccionar poder, salir, lanzar y poder agotado. El menú permite iniciar, continuar o salir; la cabecera permite desplazar la ventana sin decoración en plataformas con SDL hit-test. El SDK de anuncios aún no está integrado: se requiere seleccionar un proveedor compatible con escritorio nativo.
