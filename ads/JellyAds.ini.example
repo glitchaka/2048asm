@@ -9,6 +9,6 @@ coppa=-1
 ; Default to opting out of data sharing; GDPR consent is handled by the SDK.
 ccpa_opt_out=1
 ; A completed game is a transition to the GAME OVER state (not pressing R).
-every_n_games=3
-first_ad_after_seconds=300
-minimum_seconds_between_ads=120
+every_n_games=5
+first_ad_after_seconds=1800
+minimum_seconds_between_ads=1200

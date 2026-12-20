@@ -2,7 +2,7 @@
 #include <cstdint>
 
 struct AdPolicy {
-    unsigned interval = 3, grace_seconds = 300, cooldown_seconds = 120;
+    unsigned interval = 5, grace_seconds = 1800, cooldown_seconds = 1200;
     unsigned rounds = 0;
     bool was_over = false, shown = false;
     uint64_t last_start = 0;

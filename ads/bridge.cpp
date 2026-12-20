@@ -102,9 +102,9 @@ extern "C" __declspec(dllexport) int jelly_ads_init(SDL_Window* window) noexcept
         if (FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED))) return 0;
         state=new State;
         state->placement=placement;
-        state->policy.interval=number(p,L"every_n_games",3,1,100);
-        state->policy.grace_seconds=number(p,L"first_ad_after_seconds",300,0,86400);
-        state->policy.cooldown_seconds=number(p,L"minimum_seconds_between_ads",120,60,86400);
+        state->policy.interval=number(p,L"every_n_games",5,1,100);
+        state->policy.grace_seconds=number(p,L"first_ad_after_seconds",1800,0,86400);
+        state->policy.cooldown_seconds=number(p,L"minimum_seconds_between_ads",1200,60,86400);
         LiftoffAds::SetCoppaStatus(coppa==1);
         if (GetPrivateProfileIntW(L"ads",L"ccpa_opt_out",1,p.c_str())!=0)
             LiftoffAds::SetCcpaStatus(CcpaConsentStatus::OptedOut);

@@ -6,7 +6,7 @@ SDK oficial Liftoff/Vungle Win32 7.2.0. El motor sigue siendo ensamblador y el E
 
 En el panel de Liftoff (https://publisher.vungle.com/) crear/seleccionar la aplicación Windows y una colocación intersticial. Copiar su App ID y nombre/ID de colocación indicado por el panel al archivo JellyAds.ini (ver ejemplo). No incluir contraseñas, claves de pago ni tokens de cuenta. La publicidad queda deshabilitada por defecto; solo habilitar tras aprobar cuenta/aplicación, verificar política de privacidad, audiencia COPPA, consentimiento y pruebas con anuncios de prueba. La SDK administra el consentimiento GDPR; se configura la exclusión CCPA por defecto. WebView2 Runtime es requerido; incluirlo en el proceso de instalación según documentación oficial.
 
-Valores propuestos, configurables por el editor: cada 3 partidas terminadas, 300 segundos iniciales libres de publicidad y 120 segundos mínimos entre anuncios. Solo se cuenta el cambio real a GAME OVER, no pulsar R. Si no hay inventario, no se bloquea el juego ni se simulan impresiones. Durante reproducción no se avanza la física. No hay solicitudes durante --self-test.
+Valores propuestos, configurables por el editor: al menos 5 partidas terminadas, 1800 segundos (30 minutos) iniciales libres de publicidad por sesión y 1200 segundos (20 minutos) mínimos entre anuncios. Las tres condiciones deben cumplirse conjuntamente; no se fuerza el anuncio al cumplirse un temporizador, sino únicamente al terminar una partida. Una sesión breve no muestra publicidad obligatoria. Solo se cuenta el cambio real a GAME OVER, no pulsar R. Si no hay inventario, no se bloquea el juego ni se simulan impresiones. Durante reproducción no se avanza la física. No hay solicitudes durante --self-test.
 
 ## Compilación
 
