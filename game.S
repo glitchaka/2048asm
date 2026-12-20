@@ -38,16 +38,13 @@ SDLWRAP SDL_DestroyWindow
 SDLWRAP SDL_Quit
 
 .equ N,96
-.equ SZ,320
+.equ SZ,32
 .equ X,0
 .equ Y,4
 .equ VX,8
 .equ VY,12
 .equ RAD,16
 .equ LV,20
-.equ M,32
-.equ D,32
-.equ DV,160
 .equ AGE,28
 .equ LEFT,44
 .equ RIGHT,436
@@ -66,48 +63,31 @@ SDLWRAP SDL_Quit
 .section .rodata
 .align 4
 fzero: .float 0.0
+arrow_len: .float 13.0
+arrow_width: .float 6.0
 fhalf: .float 0.5
 fone: .float 1.0
-fgrav: .float 0.115
-fdamp: .float 0.997
-fbounce: .float -0.30
-ffriction: .float 0.90
 fleft: .float 44.0
 fright: .float 436.0
 ffloor: .float 684.0
 fmin: .float 0.0001
-fmerge: .float 0.98
-fcorrection: .float 0.52
-fimpulse: .float 1.12
-spring: .float 0.045
-neighbor: .float 0.16
-node_count: .float 32.0
-broad_factor: .float 2.5
-area_tolerance: .float 0.001
-mesh_neg: .float -0.42
-mesh_pos: .float 0.42
-merge_wave: .float 0.065
-shape_damp: .float 0.91
-shape_limit: .float 0.22
-shape_low: .float -0.22
-pressure: .float 0.18
-fspawn: .float 222.0
-fmaxv: .float 9.0
 fdanger: .float 249.0
-fslow: .float 0.22
-fdrag: .float 0.012
-fnegative: .float -1.0
+fdrag: .float 0.095
+shot_min: .float 2.0
+shot_max: .float 12.0
+shot_default: .float 3.0
 .align 4
-radii: .float 0,17,20,24,28,33,39,45,52,59,65,71,77,83,89,95
+radii: .float 0,22,25,28,32,36,41,46,52,59,65,71,77,83,89,95
 colors: .long 0,0xf8c7de,0xfac486,0xe778b5,0xffeacb,0xb66ddd,0xff789e,0xe8a4f4,0xffd877,0x96ddec,0x90d4a0,0x63c6ad,0xff91a1,0x94dafa,0xc1a9f4,0xfaf1ca
 qpos: .long 125,240,355
 window_name: .asciz "Jelly Merge | x86-64 ASM"
 str_title: .asciz "JELLY MERGE"
+str_arrow: .asciz "TO"
 str_score: .asciz "SCORE"
 str_best: .asciz "BEST"
 str_next: .asciz "CHOOSE 1 2 3"
-str_help: .asciz "CLICK OR SPACE TO DROP"
-str_keys: .asciz "ARROWS AIM   R RESTART"
+str_help: .asciz "DRAG A JELLY TO THROW"
+str_keys: .asciz "1 2 3 SELECT   R RESTART"
 str_over: .asciz "GAME OVER"
 str_restart: .asciz "PRESS R TO RESTART"
 str_goal: .asciz "GOAL"
@@ -174,7 +154,11 @@ won: .zero 4
 running: .zero 4
 mouse_down: .zero 4
 drag_start: .zero 4
+drag_start_y: .zero 4
 launch_vx: .zero 4
+launch_vy: .zero 4
+shot_x: .zero 4
+shot_y: .zero 4
 selftest: .zero 4
 .align 8
 window: .zero 8
@@ -229,6 +213,7 @@ FN reset_game
     xor eax,eax
     mov ecx,N*SZ/8
     rep stosq
+    mov dword ptr [rip+pcount],0
     mov dword ptr [rip+score],0
     mov dword ptr [rip+highest],1
     mov dword ptr [rip+cooldown],0
@@ -238,6 +223,7 @@ FN reset_game
     mov dword ptr [rip+win_timer],0
     mov dword ptr [rip+mouse_down],0
     mov dword ptr [rip+launch_vx],0
+    mov dword ptr [rip+launch_vy],0
     mov dword ptr [rip+selected],1
     mov dword ptr [rip+aim],240
     mov dword ptr [rip+queue],1
@@ -277,342 +263,26 @@ FN drop
     subss xmm2,xmm0
     minss xmm1,xmm2
     movss [rax+X],xmm1
-    movss xmm1,[rip+fspawn]
+    movss xmm1,[rip+pspawn]
     movss [rax+Y],xmm1
     movss xmm1,[rip+launch_vx]
     movss [rax+VX],xmm1
-    mov dword ptr [rax+VY],0
-    mov rdi,rax
-    call mesh_reset
+    movss xmm1,[rip+launch_vy]
+    movss [rax+VY],xmm1
     mov dword ptr [rax+AGE],0
+    lea rdx,[rip+bodies]
+    sub rax,rdx
+    shr rax,5
+    mov edi,eax
+    call fluid_spawn
     mov dword ptr [rip+launch_vx],0
+    mov dword ptr [rip+launch_vy],0
     call next_level
     mov ecx,[rip+selected]
     lea rdx,[rip+queue]
     mov [rdx+rcx*4],eax
     mov dword ptr [rip+cooldown],17
 .drop_end:
-    END
-/* Four substeps: translational dynamics and 32-node elastic ring. */
-FN physics
-    push r12
-    push r13
-    push r14
-    push r15
-    cmp dword ptr [rip+over],0
-    jne .ph_end
-    cmp dword ptr [rip+cooldown],0
-    je .ph_nocd
-    dec dword ptr [rip+cooldown]
-.ph_nocd:
-    cmp dword ptr [rip+win_timer],0
-    je .ph_nowin
-    dec dword ptr [rip+win_timer]
-.ph_nowin:
-    mov r15d,4
-.ph_step:
-    lea r12,[rip+bodies]
-    mov r14d,N
-.ph_integrate:
-    cmp dword ptr [r12+LV],0
-    je .ph_int_next
-    movss xmm0,[r12+VX]
-    mulss xmm0,[rip+fdamp]
-    movss [r12+VX],xmm0
-    addss xmm0,[r12+X]
-    movss [r12+X],xmm0
-    movss xmm0,[r12+VY]
-    addss xmm0,[rip+fgrav]
-    minss xmm0,[rip+fmaxv]
-    movss [r12+VY],xmm0
-    addss xmm0,[r12+Y]
-    movss [r12+Y],xmm0
-    mov rdi,r12
-    call elastic_step
-    inc dword ptr [r12+AGE]
-    /* left wall */
-    mov rdi,r12
-    call support_left
-    addss xmm0,[rip+fleft]
-    comiss xmm0,[r12+X]
-    jbe .ph_right
-    movaps xmm3,xmm0
-    subss xmm3,[r12+X]
-    movss [r12+X],xmm0
-    movss xmm0,[rip+fnegative]
-    xorps xmm1,xmm1
-    call elastic_contact
-    movss xmm1,[r12+VX]
-    comiss xmm1,[rip+fzero]
-    jae .ph_right
-    mulss xmm1,[rip+fbounce]
-    movss [r12+VX],xmm1
-.ph_right:
-    mov rdi,r12
-    call support_x
-    movss xmm2,[rip+fright]
-    subss xmm2,xmm0
-    movaps xmm0,xmm2
-    comiss xmm0,[r12+X]
-    jae .ph_floor
-    movss xmm3,[r12+X]
-    subss xmm3,xmm0
-    movss [r12+X],xmm0
-    movss xmm0,[rip+fone]
-    xorps xmm1,xmm1
-    call elastic_contact
-    movss xmm1,[r12+VX]
-    comiss xmm1,[rip+fzero]
-    jbe .ph_floor
-    mulss xmm1,[rip+fbounce]
-    movss [r12+VX],xmm1
-.ph_floor:
-    mov rdi,r12
-    call support_y
-    movss xmm2,[rip+ffloor]
-    subss xmm2,xmm0
-    movaps xmm0,xmm2
-    comiss xmm0,[r12+Y]
-    jae .ph_int_next
-    movss xmm3,[r12+Y]
-    subss xmm3,xmm0
-    movss [r12+Y],xmm0
-    xorps xmm0,xmm0
-    movss xmm1,[rip+fone]
-    call elastic_contact
-    movss xmm1,[r12+VY]
-    comiss xmm1,[rip+fzero]
-    jbe .ph_int_next
-    mulss xmm1,[rip+fbounce]
-    movss [r12+VY],xmm1
-    movss xmm1,[r12+VX]
-    mulss xmm1,[rip+ffriction]
-    movss [r12+VX],xmm1
-.ph_int_next:
-    add r12,SZ
-    dec r14d
-    jnz .ph_integrate
-    /* all unique pairs */
-    lea r12,[rip+bodies]
-    mov r14d,N-1
-.ph_outer:
-    cmp dword ptr [r12+LV],0
-    je .ph_outer_next
-    lea r13,[r12+SZ]
-    mov r11d,r14d
-.ph_inner:
-    cmp dword ptr [r13+LV],0
-    je .ph_pair_next
-    movss xmm0,[r13+X]
-    subss xmm0,[r12+X]
-    movss xmm1,[r13+Y]
-    subss xmm1,[r12+Y]
-    movaps xmm2,xmm0
-    mulss xmm2,xmm0
-    movaps xmm3,xmm1
-    mulss xmm3,xmm1
-    addss xmm2,xmm3
-    /* Conservative broad phase: bounded affine deformation. */
-    movss xmm3,[r12+RAD]
-    addss xmm3,[r13+RAD]
-    mulss xmm3,[rip+broad_factor]
-    mulss xmm3,xmm3
-    comiss xmm2,xmm3
-    ja .ph_pair_next
-    comiss xmm2,[rip+fmin]
-    ja .ph_pair_normal
-    movss xmm0,[rip+fone]
-    xorps xmm1,xmm1
-    xorps xmm2,xmm2
-    jmp .ph_pair_support
-.ph_pair_normal:
-    sqrtss xmm2,xmm2
-    divss xmm0,xmm2
-    divss xmm1,xmm2
-.ph_pair_support:
-    mov rdi,r12
-    call shape_support
-    movaps xmm4,xmm3
-    mulss xmm0,[rip+fnegative]
-    mulss xmm1,[rip+fnegative]
-    mov rdi,r13
-    call shape_support
-    mulss xmm0,[rip+fnegative]
-    mulss xmm1,[rip+fnegative]
-    addss xmm3,xmm4
-    comiss xmm2,xmm3
-    ja .ph_pair_next
-    mov eax,[r12+LV]
-    cmp eax,[r13+LV]
-    jne .ph_separate
-    cmp eax,15
-    jae .ph_separate
-    /* Merge into first body and recycle second. */
-    inc eax
-    mov [r12+LV],eax
-    mov dword ptr [r13+LV],0
-    lea rdx,[rip+radii]
-    movss xmm4,[rdx+rax*4]
-    movss [r12+RAD],xmm4
-    movss xmm4,[r12+X]
-    addss xmm4,[r13+X]
-    mulss xmm4,[rip+fhalf]
-    movss [r12+X],xmm4
-    movss xmm4,[r12+Y]
-    addss xmm4,[r13+Y]
-    mulss xmm4,[rip+fhalf]
-    movss [r12+Y],xmm4
-    movss xmm4,[r12+VX]
-    addss xmm4,[r13+VX]
-    mulss xmm4,[rip+fhalf]
-    movss [r12+VX],xmm4
-    movss xmm4,[r12+VY]
-    addss xmm4,[r13+VY]
-    mulss xmm4,[rip+fhalf]
-    movss [r12+VY],xmm4
-    mov rdi,r12
-    call mesh_reset
-    call mesh_merge_wave
-    mov dword ptr [r12+AGE],0
-    cmp eax,[rip+highest]
-    jbe .ph_score
-    mov [rip+highest],eax
-.ph_score:
-    mov ecx,eax
-    mov edx,1
-    shl edx,cl
-    add [rip+score],edx
-    mov edx,[rip+score]
-    cmp edx,[rip+best]
-    jbe .ph_checkwin
-    mov [rip+best],edx
-.ph_checkwin:
-    cmp eax,8
-    jne .ph_pair_next
-    cmp dword ptr [rip+won],0
-    jne .ph_pair_next
-    mov dword ptr [rip+won],1
-    mov dword ptr [rip+win_timer],180
-    jmp .ph_pair_next
-.ph_separate:
-    /* The same shape used for drawing defines the contact extent. */
-    subss xmm3,xmm2
-    mov rdi,r12
-    call elastic_contact
-    mulss xmm0,[rip+fnegative]
-    mulss xmm1,[rip+fnegative]
-    mov rdi,r13
-    call elastic_contact
-    mulss xmm0,[rip+fnegative]
-    mulss xmm1,[rip+fnegative]
-    mulss xmm3,[rip+fcorrection]
-    movaps xmm4,xmm0
-    mulss xmm4,xmm3
-    movaps xmm5,xmm1
-    mulss xmm5,xmm3
-    movss xmm2,[r12+X]
-    subss xmm2,xmm4
-    movss [r12+X],xmm2
-    movss xmm2,[r13+X]
-    addss xmm2,xmm4
-    movss [r13+X],xmm2
-    movss xmm2,[r12+Y]
-    subss xmm2,xmm5
-    movss [r12+Y],xmm2
-    movss xmm2,[r13+Y]
-    addss xmm2,xmm5
-    movss [r13+Y],xmm2
-    /* relative velocity projected onto normal */
-    movss xmm2,[r13+VX]
-    subss xmm2,[r12+VX]
-    mulss xmm2,xmm0
-    movss xmm3,[r13+VY]
-    subss xmm3,[r12+VY]
-    mulss xmm3,xmm1
-    addss xmm2,xmm3
-    comiss xmm2,[rip+fzero]
-    jae .ph_pair_next
-    mulss xmm2,[rip+fnegative]
-    mulss xmm2,[rip+fimpulse]
-    mulss xmm2,[rip+fhalf]
-    mulss xmm0,xmm2
-    mulss xmm1,xmm2
-    movss xmm3,[r12+VX]
-    subss xmm3,xmm0
-    movss [r12+VX],xmm3
-    movss xmm3,[r13+VX]
-    addss xmm3,xmm0
-    movss [r13+VX],xmm3
-    movss xmm3,[r12+VY]
-    subss xmm3,xmm1
-    movss [r12+VY],xmm3
-    movss xmm3,[r13+VY]
-    addss xmm3,xmm1
-    movss [r13+VY],xmm3
-.ph_pair_next:
-    add r13,SZ
-    dec r11d
-    jnz .ph_inner
-.ph_outer_next:
-    add r12,SZ
-    dec r14d
-    jnz .ph_outer
-    /* Post-solve clamp: contacts can push a body outside a wall. */
-    lea r12,[rip+bodies]
-    mov r14d,N
-.ph_clamp:
-    cmp dword ptr [r12+LV],0
-    je .ph_clamp_next
-    mov rdi,r12
-    call support_left
-    movss xmm1,[rip+fleft]
-    addss xmm1,xmm0
-    maxss xmm1,[r12+X]
-    call support_x
-    movss xmm2,[rip+fright]
-    subss xmm2,xmm0
-    minss xmm1,xmm2
-    movss [r12+X],xmm1
-    call support_y
-    movss xmm1,[rip+ffloor]
-    subss xmm1,xmm0
-    minss xmm1,[r12+Y]
-    movss [r12+Y],xmm1
-.ph_clamp_next:
-    add r12,SZ
-    dec r14d
-    jnz .ph_clamp
-    dec r15d
-    jnz .ph_step
-    /* Overfill must persist 100 frames, excluding freshly dropped pieces. */
-    lea r12,[rip+bodies]
-    mov r14d,N
-.ph_danger:
-    cmp dword ptr [r12+LV],0
-    je .ph_danger_next
-    cmp dword ptr [r12+AGE],150
-    jb .ph_danger_next
-    mov rdi,r12
-    call support_top
-    movss xmm1,[r12+Y]
-    subss xmm1,xmm0
-    comiss xmm1,[rip+fdanger]
-    jae .ph_danger_next
-    inc dword ptr [rip+danger_frames]
-    cmp dword ptr [rip+danger_frames],100
-    jb .ph_end
-    mov dword ptr [rip+over],1
-    jmp .ph_end
-.ph_danger_next:
-    add r12,SZ
-    dec r14d
-    jnz .ph_danger
-    mov dword ptr [rip+danger_frames],0
-.ph_end:
-    pop r15
-    pop r14
-    pop r13
-    pop r12
     END
 /* Drawing helpers: all coordinates in the 480x760 logical canvas. */
 FN color
@@ -850,6 +520,64 @@ FN jelly
     mov ecx,\h
     call rect
 .endm
+/* Visualizes actual direction; arrowhead follows normalized drag vector. */
+FN draw_shot_arrow
+    sub rsp,32
+    mov edi,0xfff3fa
+    call color
+    mov edi,[rip+aim]
+    mov esi,189
+    mov edx,[rip+shot_x]
+    mov ecx,[rip+shot_y]
+    call line
+    mov eax,[rip+shot_x]
+    sub eax,[rip+aim]
+    cvtsi2ss xmm0,eax
+    mov eax,[rip+shot_y]
+    sub eax,189
+    cvtsi2ss xmm1,eax
+    movaps xmm2,xmm0
+    mulss xmm2,xmm0
+    movaps xmm3,xmm1
+    mulss xmm3,xmm1
+    addss xmm2,xmm3
+    sqrtss xmm2,xmm2
+    comiss xmm2,[rip+arrow_len]
+    jb .da_end
+    divss xmm0,xmm2
+    divss xmm1,xmm2
+    movaps xmm2,xmm0
+    mulss xmm2,[rip+arrow_len]
+    movaps xmm3,xmm1
+    mulss xmm3,[rip+arrow_len]
+    cvtss2si eax,xmm2
+    mov edx,[rip+shot_x]
+    sub edx,eax
+    mov [rbp-4],edx
+    cvtss2si eax,xmm3
+    mov ecx,[rip+shot_y]
+    sub ecx,eax
+    mov [rbp-8],ecx
+    mulss xmm0,[rip+arrow_width]
+    mulss xmm1,[rip+arrow_width]
+    cvtss2si eax,xmm1
+    mov [rbp-12],eax
+    cvtss2si eax,xmm0
+    mov [rbp-16],eax
+    mov edi,[rip+shot_x]
+    mov esi,[rip+shot_y]
+    add edx,[rbp-12]
+    sub ecx,[rbp-16]
+    call line
+    mov edi,[rip+shot_x]
+    mov esi,[rip+shot_y]
+    mov edx,[rbp-4]
+    sub edx,[rbp-12]
+    mov ecx,[rbp-8]
+    add ecx,[rbp-16]
+    call line
+.da_end:
+    END
 FN render
     push r12
     push r13
@@ -859,43 +587,37 @@ FN render
     call color
     mov rdi,[rip+renderer]
     call SDL_RenderClear_abi
-    LABEL 240,22,str_title,2,0xe8a4c8
-    LABEL 90,65,str_score,2,0xc48eaf
-    LABEL 240,65,str_goal,2,0xc48eaf
-    LABEL 390,65,str_best,2,0xc48eaf
+    /* Reference-like small progress capsules; score stays secondary. */
+    mov ecx,[rip+highest]
+    mov edi,205
+    mov esi,52
+    mov edx,25
+    mov r8d,ecx
+    mov ecx,11
+    call jelly
+    LABEL 240,49,str_arrow,1,0xe4bdd5
+    mov r8d,[rip+highest]
+    cmp r8d,8
+    jb .re_goal_default
+    cmp r8d,15
+    jae .re_goal_capsule
+    inc r8d
+    jmp .re_goal_capsule
+.re_goal_default:
+    mov r8d,8
+.re_goal_capsule:
+    mov edi,278
+    mov esi,52
+    mov edx,31
+    mov ecx,11
+    call jelly
+    LABEL 81,708,str_score,1,0xc48eaf
     mov edi,[rip+score]
     call number
     mov rdx,rax
-    mov edi,90
-    mov esi,87
-    mov ecx,3
-    mov r8d,0xffe5ee
-    call center_text
-    mov ecx,[rip+highest]
-    cmp ecx,8
-    jae .re_goal_high
-    mov ecx,8
-    jmp .re_goal_value
-.re_goal_high:
-    cmp ecx,15
-    jae .re_goal_value
-    inc ecx
-.re_goal_value:
-    mov edi,1
-    shl edi,cl
-    call number
-    mov rdx,rax
-    mov edi,240
-    mov esi,87
-    mov ecx,3
-    mov r8d,0xffd877
-    call center_text
-    mov edi,[rip+best]
-    call number
-    mov rdx,rax
-    mov edi,390
-    mov esi,87
-    mov ecx,3
+    mov edi,81
+    mov esi,721
+    mov ecx,1
     mov r8d,0xffe5ee
     call center_text
     /* jar interior and outline */
@@ -943,25 +665,58 @@ FN render
     add edi,r12d
     mov esi,188
     mov edx,edi
-    mov ecx,669
+    mov ecx,665
     call line
     mov edi,436
     sub edi,r12d
     mov esi,188
     mov edx,edi
-    mov ecx,669
+    mov ecx,665
     call line
+    /* Rounded base, small circular arc segments. */
     mov edi,44
     add edi,r12d
-    mov esi,669
-    mov edx,59
+    mov esi,665
+    mov edx,46
+    add edx,r12d
+    mov ecx,674
+    call line
+    mov edi,46
+    add edi,r12d
+    mov esi,674
+    mov edx,51
+    add edx,r12d
+    mov ecx,680
+    sub ecx,r12d
+    call line
+    mov edi,51
+    add edi,r12d
+    mov esi,680
+    sub esi,r12d
+    mov edx,60
     mov ecx,684
     sub ecx,r12d
     call line
     mov edi,436
     sub edi,r12d
-    mov esi,669
-    mov edx,421
+    mov esi,665
+    mov edx,434
+    sub edx,r12d
+    mov ecx,674
+    call line
+    mov edi,434
+    sub edi,r12d
+    mov esi,674
+    mov edx,429
+    sub edx,r12d
+    mov ecx,680
+    sub ecx,r12d
+    call line
+    mov edi,429
+    sub edi,r12d
+    mov esi,680
+    sub esi,r12d
+    mov edx,420
     mov ecx,684
     sub ecx,r12d
     call line
@@ -974,59 +729,15 @@ FN render
     inc r12d
     cmp r12d,3
     jl .re_border
-    /* danger line and aim guide */
-    mov edi,0x624052
-    cmp dword ptr [rip+danger_frames],0
-    je .re_dcolor
-    mov edi,0xff789e
-.re_dcolor:
-    call color
-    mov r12d,55
-.re_dash:
-    mov edi,r12d
-    mov esi,249
-    lea edx,[r12+8]
-    mov ecx,249
-    call line
-    add r12d,16
-    cmp r12d,425
-    jl .re_dash
-    cmp dword ptr [rip+over],0
-    jne .re_queue
+    /* aim vector: draw the direction of the actual throw */
     cmp dword ptr [rip+mouse_down],0
     je .re_queue
-    mov edi,0xa36b8d
-    call color
-    mov r12d,267
-.re_aim:
-    mov edi,[rip+aim]
-    mov esi,r12d
-    mov edx,edi
-    lea ecx,[r12+5]
-    call line
-    add r12d,15
-    cmp r12d,670
-    jl .re_aim
+    call draw_shot_arrow
 .re_queue:
     mov r12d,0
 .re_qloop:
     lea rax,[rip+qpos]
     mov r13d,[rax+r12*4]
-    cmp r12d,[rip+selected]
-    jne .re_nosel
-    mov edi,0xa45f86
-    call color
-    lea edi,[r13-46]
-    mov esi,169
-    mov edx,92
-    mov ecx,4
-    call rect
-    lea edi,[r13-46]
-    mov esi,207
-    mov edx,92
-    mov ecx,3
-    call rect
-.re_nosel:
     lea rax,[rip+queue]
     mov r8d,[rax+r12*4]
     mov edi,r13d
@@ -1037,9 +748,8 @@ FN render
     jle .re_qsize
     mov edx,47
 .re_qsize:
-    mov ecx,edx
-    sar ecx,1
-    add ecx,5
+    add edx,10
+    mov ecx,13
     call jelly
     inc r12d
     cmp r12d,3
@@ -1051,14 +761,15 @@ FN render
     mov r8d,[r12+LV]
     test r8d,r8d
     jz .re_body_next
-    mov rdi,r12
-    call draw_elastic
+    mov edi,N
+    sub edi,r13d
+    call draw_fluid
 .re_body_next:
     add r12,SZ
     dec r13d
     jnz .re_body
-    LABEL 240,704,str_help,2,0xc68eac
-    LABEL 240,728,str_keys,2,0x956b88
+    LABEL 282,708,str_help,1,0xc68eac
+    LABEL 282,722,str_keys,1,0x956b88
     cmp dword ptr [rip+over],0
     je .re_win
     mov edi,0x160d1a
@@ -1149,7 +860,8 @@ FN input
     cmp eax,2
     ja input_again
     mov [rip+selected],eax
-    mov edi,[rip+aim]
+    lea rdx,[rip+qpos]
+    mov edi,[rdx+rax*4]
     call set_aim
     jmp input_again
 .in_left:
@@ -1163,8 +875,16 @@ FN input
     call set_aim
     jmp input_again
 .in_motion:
-    mov edi,[rip+event+20]
-    call set_aim
+    cmp dword ptr [rip+mouse_down],0
+    je input_again
+    mov eax,[rip+event+20]
+    sub eax,[rip+drag_start]
+    add eax,[rip+aim]
+    mov [rip+shot_x],eax
+    mov eax,[rip+event+24]
+    sub eax,[rip+drag_start_y]
+    add eax,189
+    mov [rip+shot_y],eax
     jmp input_again
 .in_down:
     cmp byte ptr [rip+event+16],1
@@ -1174,18 +894,22 @@ FN input
     mov eax,[rip+event+24]
     cmp eax,158
     jl input_again
-    cmp eax,684
-    jg input_again
-    mov dword ptr [rip+mouse_down],1
-    mov edi,[rip+event+20]
-    mov [rip+drag_start],edi
     cmp eax,213
-    jg .in_setaim
-    call select_mouse
-    mov dword ptr [rip+mouse_down],2
-.in_setaim:
+    jg input_again
     mov edi,[rip+event+20]
+    call select_mouse
+    lea rdx,[rip+qpos]
+    mov eax,[rip+selected]
+    mov edi,[rdx+rax*4]
     call set_aim
+    mov dword ptr [rip+mouse_down],1
+    mov eax,[rip+event+20]
+    mov [rip+drag_start],eax
+    mov eax,[rip+event+24]
+    mov [rip+drag_start_y],eax
+    mov eax,[rip+aim]
+    mov [rip+shot_x],eax
+    mov dword ptr [rip+shot_y],189
     jmp input_again
 .in_up:
     cmp byte ptr [rip+event+16],1
@@ -1194,27 +918,18 @@ FN input
     mov dword ptr [rip+mouse_down],0
     test eax,eax
     jz input_again
-    cmp dword ptr [rip+event+24],213
-    jle input_again
     mov edi,[rip+event+20]
-    call set_aim
-    /* small horizontal impulse from a swipe */
-    mov eax,[rip+event+20]
-    sub eax,[rip+drag_start]
-    cmp eax,180
-    jle .in_vmin
-    mov eax,180
-.in_vmin:
-    cmp eax,-180
-    jge .in_vset
-    mov eax,-180
-.in_vset:
-    cvtsi2ss xmm0,eax
-    mulss xmm0,[rip+fdrag]
-    movss [rip+launch_vx],xmm0
-.in_drop:
+    sub edi,[rip+drag_start]
+    mov esi,[rip+event+24]
+    sub esi,[rip+drag_start_y]
+    call shot_vector
     call drop
+    jmp input_again
+.in_drop:
     mov dword ptr [rip+launch_vx],0
+    mov eax,[rip+shot_default]
+    mov [rip+launch_vy],eax
+    call drop
     jmp input_again
 .in_reset:
     call reset_game
@@ -1231,207 +946,33 @@ input_again:
     jmp .in_dispatch
 .in_done:
     END
-/* Deterministic regression checks. Return 0 or a numbered failure. */
-FN test_physics
-    call reset_game
-    call drop
-    cmp dword ptr [rip+bodies+LV],1
-    jne .t1
-    call drop
-    cmp dword ptr [rip+bodies+SZ+LV],0
-    jne .t1
-    /* Gravity and floor clamp. */
-    mov dword ptr [rip+bodies+Y],0x44280000 /* 672 */
-    mov dword ptr [rip+bodies+VY],0x41000000 /* 8 */
-    call physics
-    lea rdi,[rip+bodies]
-    call support_y
-    movss xmm1,[rip+ffloor]
-    subss xmm1,xmm0
-    comiss xmm1,[rip+bodies+Y]
-    jb .t2
-    movss xmm0,[rip+bodies+D+8*4]
-    comiss xmm0,[rip+fzero]
-    jae .t7
-    /* Area projection is checked independently of rendering. */
-    call mesh_area_error
-    comiss xmm0,[rip+area_tolerance]
-    ja .t9
-    call support_x
-    comiss xmm0,[rip+bodies+RAD]
-    jbe .t7
-    call support_y
-    comiss xmm0,[rip+bodies+RAD]
-    jae .t7
-    /* Elastic recovery in the absence of contact. */
-    mov ecx,250
-.t_recover:
-    call elastic_step
-    loop .t_recover
-    movss xmm0,[rip+bodies+D+8*4]
-    mulss xmm0,xmm0
-    comiss xmm0,[rip+fmin]
-    ja .t8
-    /* Two 2s become one 4. */
-    call reset_game
-    lea rax,[rip+bodies]
-    mov dword ptr [rax+X],0x43480000 /* 200 */
-    mov dword ptr [rax+Y],0x43fa0000 /* 500 */
-    mov dword ptr [rax+RAD],0x41880000 /* 17 */
-    mov dword ptr [rax+LV],1
-    mov dword ptr [rax+SZ+X],0x435c0000 /* 220 */
-    mov dword ptr [rax+SZ+Y],0x43fa0000
-    mov dword ptr [rax+SZ+RAD],0x41880000
-    mov dword ptr [rax+SZ+LV],1
-    call physics
-    cmp dword ptr [rip+bodies+LV],2
-    jne .t3
-    cmp dword ptr [rip+bodies+SZ+LV],0
-    jne .t3
-    cmp dword ptr [rip+score],4
-    jne .t3
-    /* Chain into 8. */
-    lea rax,[rip+bodies]
-    mov edx,[rax+X]
-    mov [rax+SZ+X],edx
-    mov edx,[rax+Y]
-    mov [rax+SZ+Y],edx
-    mov dword ptr [rax+SZ+RAD],0x41a00000 /* 20 */
-    mov dword ptr [rax+SZ+LV],2
-    lea rdi,[rax+SZ]
-    call mesh_reset
-    call physics
-    cmp dword ptr [rip+bodies+LV],3
-    jne .t4
-    cmp dword ptr [rip+score],12
-    jne .t4
-    /* 128 + 128 triggers the 256 milestone. */
-    call reset_game
-    lea rax,[rip+bodies]
-    mov dword ptr [rax+X],0x43480000
-    mov dword ptr [rax+Y],0x43fa0000
-    mov dword ptr [rax+RAD],0x42340000 /* 45 */
-    mov dword ptr [rax+LV],7
-    mov dword ptr [rax+SZ+X],0x435c0000
-    mov dword ptr [rax+SZ+Y],0x43fa0000
-    mov dword ptr [rax+SZ+RAD],0x42340000
-    mov dword ptr [rax+SZ+LV],7
-    call physics
-    cmp dword ptr [rip+won],1
-    jne .t5
-    cmp dword ptr [rip+score],256
-    jne .t5
-    cmp dword ptr [rip+highest],8
-    jne .t5
-    /* Different values separate instead of merging. */
-    call reset_game
-    lea rax,[rip+bodies]
-    mov dword ptr [rax+X],0x43480000
-    mov dword ptr [rax+Y],0x43fa0000
-    mov dword ptr [rax+RAD],0x41880000
-    mov dword ptr [rax+LV],1
-    mov dword ptr [rax+SZ+X],0x43480000
-    mov dword ptr [rax+SZ+Y],0x43fa0000
-    mov dword ptr [rax+SZ+RAD],0x41a00000
-    mov dword ptr [rax+SZ+LV],2
-    call physics
-    cmp dword ptr [rip+bodies+LV],1
-    jne .t6
-    cmp dword ptr [rip+bodies+SZ+LV],2
-    jne .t6
-    movss xmm0,[rip+bodies+SZ+X]
-    subss xmm0,[rip+bodies+X]
-    comiss xmm0,[rip+fzero]
-    jbe .t6
-    /* A deformed mesh can collide before its original rest circles do. */
-    call reset_game
-    lea rax,[rip+bodies]
-    mov dword ptr [rax+X],0x43480000 /* 200 */
-    mov dword ptr [rax+Y],0x43fa0000
-    mov dword ptr [rax+RAD],0x41880000
-    mov dword ptr [rax+LV],1
-    mov dword ptr [rax+D],0x3ed70a3d /* +.42, toward other body */
-    mov dword ptr [rax+D+4],0x3ed70a3d
-    mov dword ptr [rax+D+31*4],0x3ed70a3d
-    mov dword ptr [rax+SZ+X],0x436d0000 /* 237 */
-    mov dword ptr [rax+SZ+Y],0x43fa0000
-    mov dword ptr [rax+SZ+RAD],0x41880000
-    mov dword ptr [rax+SZ+LV],1
-    call physics
-    cmp dword ptr [rip+bodies+LV],2
-    jne .t10
-    /* Repeated deterministic drops, bounded finite geometry and area. */
-    call reset_game
-    push r12
-    push r13
-    push r14
-    push r15
-    mov r15d,1200
-.t_stress:
-    cmp dword ptr [rip+over],0
-    je .t_stress_drop
-    call reset_game
-.t_stress_drop:
-    cmp dword ptr [rip+cooldown],0
-    jne .t_stress_step
-    call random32
-    xor edx,edx
-    mov ecx,340
-    div ecx
-    lea edi,[rdx+70]
-    call set_aim
-    call drop
-.t_stress_step:
-    call physics
-    lea r12,[rip+bodies]
-    mov r13d,N
-.t_stress_body:
-    cmp dword ptr [r12+LV],0
-    je .t_stress_next
-    mov rdi,r12
-    call mesh_area_error
-    ucomiss xmm0,[rip+area_tolerance]
-    jp .t_stress_fail
-    ja .t_stress_fail
-    call support_y
-    addss xmm0,[r12+Y]
-    subss xmm0,[rip+ffloor]
-    ucomiss xmm0,[rip+area_tolerance]
-    jp .t_stress_fail
-    ja .t_stress_fail
-.t_stress_next:
-    add r12,SZ
-    dec r13d
-    jnz .t_stress_body
-    dec r15d
-    jnz .t_stress
-    xor eax,eax
-    jmp .t_stress_end
-.t_stress_fail:
-    mov eax,21
-.t_stress_end:
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    test eax,eax
-    jnz .tend
-    call reset_game
-    mov dword ptr [rip+best],0
-    xor eax,eax
-    jmp .tend
-.t1: mov eax,11; jmp .tend
-.t2: mov eax,12; jmp .tend
-.t3: mov eax,13; jmp .tend
-.t4: mov eax,14; jmp .tend
-.t5: mov eax,15; jmp .tend
-.t6: mov eax,16; jmp .tend
-.t7: mov eax,17; jmp .tend
-.t8: mov eax,18; jmp .tend
-.t9: mov eax,19; jmp .tend
-.t10: mov eax,20
-.tend:
-    END
+/* Pixel drag vector -> bounded velocity, direction preserved. */
+shot_vector:
+    cvtsi2ss xmm0,edi
+    cvtsi2ss xmm1,esi
+    movaps xmm2,xmm0
+    mulss xmm2,xmm0
+    movaps xmm3,xmm1
+    mulss xmm3,xmm1
+    addss xmm2,xmm3
+    sqrtss xmm2,xmm2
+    comiss xmm2,[rip+shot_min]
+    jae .sv_norm
+    xorps xmm0,xmm0
+    movss xmm1,[rip+shot_default]
+    jmp .sv_store
+.sv_norm:
+    movaps xmm3,xmm2
+    mulss xmm3,[rip+fdrag]
+    maxss xmm3,[rip+shot_min]
+    minss xmm3,[rip+shot_max]
+    divss xmm3,xmm2
+    mulss xmm0,xmm3
+    mulss xmm1,xmm3
+.sv_store:
+    movss [rip+launch_vx],xmm0
+    movss [rip+launch_vy],xmm1
+    ret
 .global main
 FN main
     push rdi
@@ -1537,7 +1078,7 @@ FN main
     pop rsi
     pop rdi
     END
-#include "elastic.inc"
+#include "fluid.inc"
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif

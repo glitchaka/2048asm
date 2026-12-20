@@ -1,39 +1,43 @@
 # 2048asm — Jelly Merge
 
-Juego de escritorio inspirado en Jelly X2. Motor, física, lógica, interfaz y entrada escritos en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona la ventana, gráficos y eventos. No utiliza un motor de juegos ni código fuente C/C++.
+Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Sin fuentes C/C++, JavaScript ni motor físico externo.
 
-## Mecánicas
+## v0.3.0 — Motor de líquido particulado
 
-- Selección de una de tres gelatinas, caída por gravedad, colisiones y fusiones de valores iguales.
-- Puntuación, récord durante la sesión, objetivo de 256 y continuación después del objetivo.
-- Gelatinas deformables con 32 nodos radiales, muelles, amortiguación y conservación aproximada del área; la malla determina los contactos y el contorno visible.
-- Fin de partida por desbordamiento sostenido.
+- Reemplaza completamente la física de esferas y mallas elásticas de v0.2. Las piezas son conjuntos de partículas con posiciones y velocidades independientes, sin radios de colisión globales, muelles permanentes, vértices fijos ni forma de reposo circular.
+- Presión por separación local, cohesión de corto alcance, mezcla viscosa de velocidades y gravedad. Una rejilla espacial de 16 px limita las búsquedas de vecinos. Tres subpasos por cuadro y cuatro iteraciones de presión por subpaso.
+- La cohesión entre componentes desconectados favorece su reunión; no obliga a volver a una esfera. Las partículas pueden deslizarse, reorganizarse y ocupar huecos.
+- La fusión cambia la propiedad de las partículas existentes. Una curva de tamaño por valor ajusta su densidad visual y escala la nube existente; no crea una nueva esfera. El número de partículas se conserva entre fusiones, pero se remuestrea al fusionar para evitar que las piezas crezcan exponencialmente de área.
+- Silueta renderizada a resolución de un píxel mediante un campo escalar de partículas (metaballs), recortada al interior del recipiente.
+- Lanzamiento vectorial: arrastrar desde una de las tres piezas en cualquier dirección. Longitud del arrastre = potencia, con límites; el ángulo no está restringido a la vertical. Flecha de dirección durante el arrastre. Las piezas parten de una nube aplanada y el movimiento posterior lo determina la física.
 
-## Controles
+## Ejecutar
 
-- Ratón: seleccionar una pieza, apuntar y soltar en el recipiente.
-- Teclado: 1–3 para seleccionar, flechas izquierda/derecha para apuntar, Espacio para soltar, R para reiniciar y Esc para salir.
+Descargas: https://github.com/glitchaka/2048asm/releases
 
-## Compilación Linux x86-64
+- Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
+- Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
 
-Instalar GCC, Make y los archivos de desarrollo de SDL2 (en Debian/Ubuntu: `sudo apt install gcc make libsdl2-dev`).
+Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento deja caer. Teclado: 1–3 seleccionan la pieza, izquierda/derecha desplazan el origen del lanzamiento por teclado, Espacio deja caer, R reinicia, Esc sale.
+
+## Compilar y probar
+
+Linux (GCC, Make, SDL2 de desarrollo):
 
 ```sh
 make
-./jelly-merge-linux
 make test
+./jelly-merge-linux
 ```
 
-## Compilación Windows x64
-
-Requiere Clang, LLD y Make. Desde Linux se puede compilar de forma cruzada:
+Windows x64 (compilación cruzada con Clang y LLD):
 
 ```sh
 make windows
 ```
 
-Colocar `SDL2.dll` de 64 bits junto a `JellyMerge.exe`. La DLL puede obtenerse en https://github.com/libsdl-org/SDL/releases (SDL2, no SDL3). El ejecutable de Windows no se ha probado en un equipo Windows.
+Junto al EXE se necesita SDL2.dll x64 de SDL2. El ejecutable admite `--self-test` también en Windows, sin depender del CRT. Para pruebas sin ventana: `SDL_VIDEODRIVER=dummy`.
 
-## Estado
+## Alcance y validación
 
-Versión 0.2. Pruebas deterministas de caída, límite inferior, colisiones, fusión, objetivo, recuperación elástica, conservación del área y 1200 pasos de juego con lanzamientos repetidos. La física usa cuatro subpasos por cuadro; cada nodo tiene una coordenada radial y velocidad propias. Los contactos entre piezas se aproximan mediante la proyección de los vértices sobre el eje entre centros; no es un solucionador general de mallas 2D con movimiento tangencial libre. El área se proyecta al área de reposo de cada nivel. Los contornos se rasterizan por intersecciones de líneas horizontales con los segmentos de la malla. El arte es procedural y original; no se incluyen recursos del juego de referencia. La física y la estética no son una reproducción exacta.
+Es una aproximación de fluido particulado basada en interacciones locales, no un solver Navier–Stokes exacto ni una copia del motor propietario. La curva de tamaño, viscosidad y cohesión se han ajustado a partir de los vídeos de referencia; no se han extraído sus recursos gráficos. Las pruebas deterministas incluyen lanzamiento en las cuatro direcciones cardinales y diagonal ascendente, fusión y remuestreo, conservación del número de partículas sin fusión, viscosidad, separación de distintos valores y 1200 cuadros con lanzamientos repetidos y límites del recipiente. Se ha probado la interacción real mediante arrastre en Linux. La release automatizada prueba además el ejecutable Windows con SDL2 y controlador de vídeo dummy.
