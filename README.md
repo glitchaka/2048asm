@@ -2,13 +2,12 @@
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Sin fuentes C/C++, JavaScript ni motor físico externo.
 
-## v0.4.0 — Renderizado e interacción
+## v0.5.0 — Gráficos y apuntado con teclado
 
-- Canvas SDL2 de 960 × 1520, filtrado lineal al tamaño de ventana; siluetas metaball evaluadas a doble resolución, bordes del recipiente curvos y tipografía antialias mediante sprites de glifos incrustados. No se distribuye ningún archivo de fuente.
-- Indicador persistente del elemento seleccionado, con doble contorno y etiqueta SELECTED.
-- Clic selecciona sin disparar; se exige arrastre de al menos 10 unidades lógicas con el botón izquierdo mantenido y liberación correspondiente. Se ignoran eventos sintéticos táctiles, liberaciones duplicadas, repeticiones de teclado y eventos de otros dispositivos. La pérdida de foco cancela el lanzamiento.
-- Guía de trayectoria punteada durante el arrastre, no flecha; predicción de vuelo libre, no de rebotes.
-- Pruebas de estados de entrada integradas en `--self-test`. SDL2 >= 2.0.12.
+- Contornos vectoriales rasterizados con cobertura alfa; texturas para el recipiente y las piezas de selección, cobertura fraccionaria del campo de partículas para las masas en movimiento.
+- Glifos de alta resolución, con las mismas dimensiones lógicas del texto.
+- Las cuatro flechas ajustan el vector de lanzamiento. La guía punteada muestra la trayectoria; Espacio lanza en esa dirección. Mantener Espacio no repite el disparo. Ratón: clic selecciona; arrastrar y soltar lanza.
+- El motor y la interfaz siguen escritos en ensamblador; la generación de máscaras gráficas es un paso de compilación con Python, Pillow, CairoSVG y Lato. No son dependencias del ejecutable.
 
 ## Motor de líquido particulado
 
@@ -26,11 +25,11 @@ Descargas: https://github.com/glitchaka/2048asm/releases
 - Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
 - Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
 
-Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, izquierda/derecha desplazan el origen del lanzamiento por teclado, Espacio deja caer, R reinicia, Esc sale.
+Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas ajustan el vector (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc sale.
 
 ## Compilar y probar
 
-Linux (GCC, Make, SDL2 de desarrollo):
+Linux (GCC, Make, SDL2 de desarrollo; en Debian/Ubuntu instalar también `python3-pil python3-cairosvg fonts-lato` para generar las máscaras; usar `make PYTHON=/usr/bin/python3` si se usa Python del sistema):
 
 ```sh
 make

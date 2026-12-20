@@ -13,7 +13,7 @@ preview_gravity: .float 0.34
 canvas: .zero 8
 glyph_texture: .zero 8
 .align 16
-glyph_pixels: .zero 360*216*4
+glyph_pixels: .zero 1080*648*4
 .text
 #include "glyphs.inc"
 /* Texture creation uses SDL ARGB8888, target access for the 2x canvas. */
@@ -35,8 +35,8 @@ FN init_ui
     mov rdi,[rip+renderer]
     mov esi,0x16362004
     xor edx,edx
-    mov ecx,360
-    mov r8d,216
+    mov ecx,1080
+    mov r8d,648
     call SDL_CreateTexture_abi
     mov [rip+glyph_texture],rax
     test rax,rax
@@ -58,7 +58,7 @@ FN init_ui
     mov rdi,[rip+glyph_texture]
     xor esi,esi
     lea rdx,[rip+glyph_pixels]
-    mov ecx,360*4
+    mov ecx,1080*4
     call SDL_UpdateTexture_abi
     test eax,eax
     js .iu_fail
@@ -72,7 +72,7 @@ FN init_ui
     call SDL_SetTextureScaleMode_abi
     test eax,eax
     js .iu_fail
-    xor eax,eax
+    call init_art
     END
 .iu_fail:
     mov eax,1
@@ -88,51 +88,7 @@ FN rect_raw
     mov rdi,[rip+renderer]
     call SDL_RenderFillRect_abi
     END
-/* 2x ellipse. The logical interface matches the old helper. */
-FN ellipse
-    sub rsp,32
-    add edi,edi
-    add esi,esi
-    add edx,edx
-    add ecx,ecx
-    mov [rbp-4],edi
-    mov [rbp-8],esi
-    mov [rbp-12],edx
-    mov [rbp-16],ecx
-    test edx,edx
-    jle .el_done
-    test ecx,ecx
-    jle .el_done
-    mov edi,r8d
-    call color
-    mov eax,[rbp-16]
-    neg eax
-    mov [rbp-20],eax
-.el_loop:
-    cvtsi2ss xmm0,dword ptr [rbp-20]
-    cvtsi2ss xmm1,dword ptr [rbp-16]
-    divss xmm0,xmm1
-    mulss xmm0,xmm0
-    movss xmm1,[rip+fone]
-    subss xmm1,xmm0
-    maxss xmm1,[rip+fzero]
-    sqrtss xmm1,xmm1
-    cvtsi2ss xmm0,dword ptr [rbp-12]
-    mulss xmm1,xmm0
-    cvtss2si eax,xmm1
-    mov edi,[rbp-4]
-    sub edi,eax
-    lea edx,[rax+rax+1]
-    mov esi,[rbp-8]
-    add esi,[rbp-20]
-    mov ecx,1
-    call rect_raw
-    inc dword ptr [rbp-20]
-    mov eax,[rbp-20]
-    cmp eax,[rbp-16]
-    jle .el_loop
-.el_done:
-    END
+#include "art.inc"
 /* Glyph sprite text. Text height 16*scale logical units, advance varies. */
 FN text
     push r12
@@ -174,12 +130,12 @@ FN text
     lea rdx,[rip+glyph_srcw]
     movzx ecx,byte ptr [rdx+rax]
     mov [rbp-56],ecx
-    mov dword ptr [rbp-52],36
+    mov dword ptr [rbp-52],108
     xor edx,edx
     mov ecx,10
     div ecx
-    imul edx,36
-    imul eax,36
+    imul edx,108
+    imul eax,108
     mov [rbp-64],edx
     mov [rbp-60],eax
     lea eax,[r12+r12]
@@ -231,81 +187,16 @@ center_text:
     sar eax,1
     sub edi,eax
     jmp text
-/* Jar drawn with filled high-resolution scanlines. Straight neck, tapered
- * shoulder and rounded base; no overlapping 1px line segments. */
-FN jar_outline
-    push r12
-    push r13
-    push r14
-    push r15
-    mov r12d,0
-.jo_pass:
-    mov edi,0xb96c92
-    test r12d,r12d
-    jz .jo_color
-    mov edi,0x1b0e1d
-.jo_color:
-    call color
-    mov r13d,290
-    add r13d,r12d
-    mov r14d,1368
-    sub r14d,r12d
-.jo_row:
-    mov eax,150
-    cmp r13d,312
-    jle .jo_inset
-    mov eax,376
-    sub eax,r13d
-    xor edx,edx
-    test eax,eax
-    cmovl eax,edx
-    imul eax,31
-    sar eax,5
-    add eax,88
-.jo_inset:
-    add eax,r12d
-    /* Rounded base: radius 19 logical units. */
-    mov r15d,r13d
-    sub r15d,1330
-    jle .jo_span
-    mov edx,38
-    sub edx,r12d
-    imul edx,edx
-    imul r15d,r15d
-    sub edx,r15d
-    jle .jo_corner_end
-    cvtsi2ss xmm0,edx
-    sqrtss xmm0,xmm0
-    cvtss2si edx,xmm0
-    jmp .jo_corner
-.jo_corner_end:
-    xor edx,edx
-.jo_corner:
-    mov eax,126
-    sub eax,edx
-.jo_span:
-    mov edi,eax
-    mov esi,r13d
-    mov edx,960
-    sub edx,eax
-    sub edx,eax
-    mov ecx,1
-    call rect_raw
-    inc r13d
-    cmp r13d,r14d
-    jl .jo_row
-    add r12d,5
-    cmp r12d,5
-    je .jo_pass
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    END
 /* 10 discreet dots instead of a jagged arrow; approximate free-flight path
  * using the same launch velocity and gravity, stopping at jar boundaries. */
 FN draw_shot_guide
     sub rsp,32
+    cmp dword ptr [rip+mouse_down],0
+    jne .dg_mouse
+    mov edi,[rip+key_dx]
+    mov esi,[rip+key_dy]
+    jmp .dg_vector
+.dg_mouse:
     cmp dword ptr [rip+mouse_moved],0
     je .dg_done
     mov edi,[rip+shot_x]
@@ -319,6 +210,7 @@ FN draw_shot_guide
     sub edi,[rip+aim]
     mov esi,[rip+shot_y]
     sub esi,189
+ .dg_vector:
     call shot_vector
     cvtsi2ss xmm0,dword ptr [rip+aim]
     movss [rbp-4],xmm0

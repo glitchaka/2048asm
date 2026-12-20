@@ -95,6 +95,7 @@ str_score: .asciz "SCORE"
 str_best: .asciz "BEST"
 str_next: .asciz "CHOOSE 1 2 3"
 str_help: .asciz "DRAG A JELLY TO THROW"
+str_keyaim: .asciz "ARROWS AIM   SPACE THROW"
 str_keys: .asciz "1 2 3 SELECT   R RESTART"
 str_over: .asciz "GAME OVER"
 str_restart: .asciz "PRESS R TO RESTART"
@@ -130,6 +131,9 @@ launch_vx: .zero 4
 launch_vy: .zero 4
 shot_x: .zero 4
 shot_y: .zero 4
+key_aim: .zero 4
+key_dx: .zero 4
+key_dy: .zero 4
 selftest: .zero 4
 .align 8
 window: .zero 8
@@ -198,6 +202,9 @@ FN reset_game
     mov dword ptr [rip+launch_vy],0
     mov dword ptr [rip+selected],1
     mov dword ptr [rip+aim],240
+    mov dword ptr [rip+key_aim],0
+    mov dword ptr [rip+key_dx],0
+    mov dword ptr [rip+key_dy],60
     mov dword ptr [rip+queue],1
     mov dword ptr [rip+queue+4],1
     mov dword ptr [rip+queue+8],2
@@ -305,8 +312,15 @@ FN jelly
     lea rax,[rip+colors]
     mov eax,[rax+r8*4]
     mov [rbp-24],eax
+    mov eax,[rbp-20]
+    xor edx,edx
+    mov ecx,3
+    div ecx
+    mov r9d,edx
+    mov edx,[rbp-12]
+    mov ecx,[rbp-16]
     mov r8d,[rbp-24]
-    call ellipse
+    call organic
     mov ecx,[rbp-20]
     mov edi,1
     shl edi,cl
@@ -363,7 +377,7 @@ FN render
     mov esi,52
     mov edx,27
     mov r8d,ecx
-    mov ecx,15
+    mov ecx,22
     call jelly
     LABEL 240,44,str_arrow,1,0xe4bdd5
     mov r8d,[rip+highest]
@@ -379,7 +393,7 @@ FN render
     mov edi,288
     mov esi,52
     mov edx,35
-    mov ecx,15
+    mov ecx,22
     call jelly
     LABEL 81,701,str_score,1,0xc48eaf
     mov edi,[rip+score]
@@ -405,9 +419,12 @@ FN render
     add r12,SZ
     dec r13d
     jnz .re_body
-    /* Guide is deliberately dotted and only visible on an active drag. */
+    /* Guide is visible for drag or persistent keyboard aim. */
     cmp dword ptr [rip+mouse_down],0
+    jne .re_guide
+    cmp dword ptr [rip+key_aim],0
     je .re_queue
+.re_guide:
     call draw_shot_guide
 .re_queue:
     mov r12d,0
@@ -431,24 +448,38 @@ FN render
     lea edx,[r15+5]
     mov ecx,19
     mov r8d,0xffe5ef
-    call ellipse
+    mov eax,r14d
+    xor edx,edx
+    mov ecx,3
+    div ecx
+    mov r9d,edx
+    lea edx,[r15+5]
+    mov ecx,26
+    call organic
     mov edi,r13d
     mov esi,189
     lea edx,[r15+3]
     mov ecx,17
     mov r8d,0x382039
-    call ellipse
+    mov eax,r14d
+    xor edx,edx
+    mov ecx,3
+    div ecx
+    mov r9d,edx
+    lea edx,[r15+3]
+    mov ecx,24
+    call organic
 .re_qfill:
     mov edi,r13d
     mov esi,189
     mov edx,r15d
-    mov ecx,14
+    mov ecx,22
     mov r8d,r14d
     call jelly
     cmp r12d,[rip+selected]
     jne .re_qnext
     mov edi,r13d
-    mov esi,211
+    mov esi,218
     lea rdx,[rip+selected_text]
     mov ecx,1
     mov r8d,0xffe5ef
@@ -457,7 +488,13 @@ FN render
     inc r12d
     cmp r12d,3
     jl .re_qloop
+    cmp dword ptr [rip+key_aim],0
+    jne .re_keyhelp
     LABEL 282,701,str_help,1,0xc68eac
+    jmp .re_helpdone
+.re_keyhelp:
+    LABEL 282,701,str_keyaim,1,0xc68eac
+.re_helpdone:
     LABEL 282,721,str_keys,1,0x956b88
     cmp dword ptr [rip+over],0
     je .re_win
@@ -573,6 +610,9 @@ FN main
     test eax,eax
     jnz .ma_return
 .ma_init:
+    lea rdi,[rip+hint_dpi]
+    lea rsi,[rip+hint_permonitor]
+    call SDL_SetHint_abi
     mov edi,0x20
     call SDL_Init_abi
     test eax,eax
@@ -650,6 +690,7 @@ FN main
 .ma_uifail:
     mov dword ptr [rbp-24],1
 .ma_cleanup:
+    call destroy_art
     mov rdi,[rip+glyph_texture]
     test rdi,rdi
     jz .ma_canvas

@@ -11,6 +11,7 @@
 .equ FH,1520
 .section .rodata
 .align 4
+field_fixed_scale: .float 32.0
 pminx: .float 51
 pmaxx: .float 429
 pminy: .float 153
@@ -822,7 +823,7 @@ FN draw_fluid
     push r13
     push r14
     push r15
-    sub rsp,56
+    sub rsp,88
     mov r12d,edi
     imul eax,edi,SZ
     lea r13,[rip+bodies]
@@ -843,11 +844,19 @@ FN draw_fluid
     cmp [r14+PG],r12d
     jne .df_next
     movss xmm0,[r14+X]
-    addss xmm0,xmm0
+    mulss xmm0,[rip+field_fixed_scale]
     cvtss2si eax,xmm0
+    mov ecx,eax
+    and ecx,15
+    mov [rbp-100],ecx
+    sar eax,4
     movss xmm0,[r14+Y]
-    addss xmm0,xmm0
+    mulss xmm0,[rip+field_fixed_scale]
     cvtss2si edx,xmm0
+    mov ecx,edx
+    and ecx,15
+    mov [rbp-104],ecx
+    sar edx,4
     mov [rbp-60],eax
     mov [rbp-64],edx
     lea ecx,[rax-28]
@@ -860,12 +869,12 @@ FN draw_fluid
     jge .df_max_x
     mov [rbp-48],ecx
 .df_max_x:
-    lea ecx,[rax+28]
+    lea ecx,[rax+29]
     cmp ecx,[rbp-52]
     jle .df_max_y
     mov [rbp-52],ecx
 .df_max_y:
-    lea ecx,[rdx+28]
+    lea ecx,[rdx+29]
     cmp ecx,[rbp-56]
     jle .df_stamp
     mov [rbp-56],ecx
@@ -874,8 +883,10 @@ FN draw_fluid
     lea r11,[rip+field]
 .df_ky:
     mov eax,r8d
+    shl eax,4
+    sub eax,[rbp-104]
     imul eax,eax
-    mov r9d,784
+    mov r9d,784*256
     sub r9d,eax
     mov eax,[rbp-64]
     add eax,r8d
@@ -885,91 +896,162 @@ FN draw_fluid
     mov edx,-28
 .df_kx:
     mov eax,edx
+    shl eax,4
+    sub eax,[rbp-100]
     imul eax,eax
     mov ecx,r9d
     sub ecx,eax
     jle .df_k_next
-    sar ecx,2
+    sar ecx,10
     movsxd rax,edx
     add word ptr [r10+rax*2],cx
 .df_k_next:
     inc edx
-    cmp edx,28
+    cmp edx,29
     jle .df_kx
     inc r8d
-    cmp r8d,28
+    cmp r8d,29
     jle .df_ky
 .df_next:
     add r14,PS
     dec r15d
     jmp .df_particle
+/* Fractional coverage from the scalar field and its local gradient.
+ * A hard iso-threshold produces stair steps even on a larger canvas. Here
+ * each boundary texel has continuous opacity; interior texels are opaque.
+ * Upload only the clipped dirty rectangle, then composite with SDL blending. */
 .df_raster:
     lea rax,[rip+colors]
     mov ecx,[r13+LV]
-    mov edi,[rax+rcx*4]
-    call color
-    mov r14d,[rbp-48]
-    mov eax,296
-    cmp r14d,eax
-    cmovl r14d,eax
+    mov eax,[rax+rcx*4]
+    mov [rbp-76],eax
+    mov eax,[rbp-44]
+    max_bound_left = 90
+    cmp eax,max_bound_left
+    mov ecx,max_bound_left
+    cmovl eax,ecx
+    mov [rbp-96],eax
+    mov eax,[rbp-48]
+    mov ecx,294
+    cmp eax,ecx
+    cmovl eax,ecx
+    mov [rbp-92],eax
+    mov eax,[rbp-52]
+    mov ecx,869
+    cmp eax,ecx
+    cmovg eax,ecx
+    sub eax,[rbp-96]
+    inc eax
+    jle .df_label
+    mov [rbp-88],eax
+    mov eax,[rbp-56]
+    mov ecx,1364
+    cmp eax,ecx
+    cmovg eax,ecx
+    sub eax,[rbp-92]
+    inc eax
+    jle .df_label
+    mov [rbp-84],eax
+    mov r14d,[rbp-92]
 .df_row:
-    cmp r14d,[rbp-56]
-    jg .df_label
-    cmp r14d,1362
-    jg .df_label
+    mov eax,[rbp-92]
+    add eax,[rbp-84]
+    cmp r14d,eax
+    jge .df_upload
     imul eax,r14d,FW
     lea r15,[rip+field]
     lea r15,[r15+rax*2]
-    /* Clip the field to the actual interior of the jar. */
-    mov ecx,376
-    sub ecx,r14d
-    xor eax,eax
-    test ecx,ecx
-    cmovl ecx,eax
-    imul ecx,7
-    sar ecx,3
-    mov eax,r14d
-    sub eax,1330
-    xor edx,edx
-    test eax,eax
-    cmovl eax,edx
-    imul eax,3
-    sar eax,2
-    add ecx,eax
-    lea ebx,[rcx+94]
-    cmp ebx,[rbp-44]
-    cmovl ebx,[rbp-44]
-    mov eax,866
-    sub eax,ecx
-    cmp eax,[rbp-52]
-    cmovg eax,[rbp-52]
+    lea r10,[rip+art_pixels]
+    lea r10,[r10+rax*4]
+    movsxd rax,dword ptr [rbp-96]
+    lea rdi,[r10+rax*4]
+    mov eax,[rbp-76]
+    mov ecx,[rbp-88]
+    rep stosd
+    /* The same vector silhouette used for the vessel clips every fluid
+     * texel, including fractional coverage at the rounded bottom. */
+    imul eax,r14d,FW
+    lea r11,[rip+jar_inside]
+    add r11,rax
+    mov ebx,[rbp-96]
+    mov eax,ebx
+    add eax,[rbp-88]
+    dec eax
     mov [rbp-72],eax
-.df_scan:
+    mov r8d,[rbp-76]
+.df_pixel:
     cmp ebx,[rbp-72]
     jg .df_row_next
-    cmp word ptr [r15+rbx*2],190
-    jb .df_empty
-    mov [rbp-68],ebx
-.df_span:
+    cmp byte ptr [r11+rbx],0
+    je .df_next_pixel
+    movzx r9d,word ptr [r15+rbx*2]
+    test r9d,r9d
+    jz .df_next_pixel
+    cmp r9d,420
+    jae .df_opaque
+    /* L1 gradient from adjacent samples; alpha = 0.5 + d / |grad|. */
+    movzx ecx,word ptr [r15+rbx*2+2]
+    movzx eax,word ptr [r15+rbx*2-2]
+    sub ecx,eax
+    mov eax,ecx
+    neg eax
+    cmovs eax,ecx
+    mov ecx,eax
+    movzx eax,word ptr [r15+rbx*2+FW*2]
+    movzx edx,word ptr [r15+rbx*2-FW*2]
+    sub eax,edx
+    mov edx,eax
+    neg edx
+    cmovs edx,eax
+    add ecx,edx
+    inc ecx
+    mov eax,r9d
+    sub eax,190
+    shl eax,9
+    cdq
+    idiv ecx
+    add eax,128
+    test eax,eax
+    jle .df_next_pixel
+    cmp eax,255
+    jae .df_opaque
+    jmp .df_mask
+.df_opaque:
+    mov eax,255
+.df_mask:
+    movzx edx,byte ptr [r11+rbx]
+    imul eax,edx
+    add eax,128
+    mov edx,eax
+    shr edx,8
+    add eax,edx
+    shr eax,8
+    shl eax,24
+    or eax,r8d
+    mov [r10+rbx*4],eax
+.df_next_pixel:
     inc ebx
-    cmp ebx,[rbp-72]
-    jg .df_draw
-    cmp word ptr [r15+rbx*2],190
-    jae .df_span
-.df_draw:
-    mov edi,[rbp-68]
-    mov esi,r14d
-    mov edx,ebx
-    sub edx,[rbp-68]
-    mov ecx,1
-    call rect_raw
-    jmp .df_scan
-.df_empty:
-    inc ebx
-    jmp .df_scan
+    jmp .df_pixel
 .df_row_next:
     inc r14d
     jmp .df_row
+.df_upload:
+    mov eax,[rbp-92]
+    imul eax,FW
+    add eax,[rbp-96]
+    lea rdx,[rip+art_pixels]
+    lea rdx,[rdx+rax*4]
+    mov rdi,[rip+fluid_texture]
+    lea rsi,[rbp-96]
+    mov ecx,FW*4
+    call SDL_UpdateTexture_abi
+    test eax,eax
+    js .df_label
+    mov rdi,[rip+renderer]
+    mov rsi,[rip+fluid_texture]
+    lea rdx,[rbp-96]
+    mov rcx,rdx
+    call SDL_RenderCopy_abi
 .df_label:
     mov ecx,[r13+LV]
     mov edi,1
@@ -982,7 +1064,7 @@ FN draw_fluid
     mov ecx,2
     mov r8d,0x4a294a
     call center_text
-    add rsp,56
+    add rsp,88
     pop r15
     pop r14
     pop r13

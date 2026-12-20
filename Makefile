@@ -2,9 +2,14 @@ CC ?= gcc
 SDL_LIBS ?= $(shell pkg-config --libs sdl2 2>/dev/null || echo -lSDL2)
 CLANG ?= clang
 LLD ?= lld-link
+PYTHON ?= python3
 .PHONY: all test windows clean
 all: jelly-merge-linux
-jelly-merge-linux: game.S fluid.inc ui.inc input.inc glyphs.inc
+glyphs.inc: tools/bake_glyphs.py
+	$(PYTHON) $<
+art_masks.inc: tools/bake_shapes.py
+	$(PYTHON) $<
+jelly-merge-linux: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc
 	$(CC) -O2 -g $< $(SDL_LIBS) -o $@
 test: jelly-merge-linux
 	SDL_VIDEODRIVER=dummy ./jelly-merge-linux --self-test
@@ -13,7 +18,7 @@ SDL2.lib: SDL2.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
 kernel32.lib: kernel32.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
-game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc
+game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
 win_entry.o: win_entry.S
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@

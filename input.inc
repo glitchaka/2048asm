@@ -8,12 +8,12 @@ drag_distance:
     imul edx,edx
     add eax,edx
     ret
-/* hit_queue(x,y) -> slot index or -1; actual visible ellipse, not a column. */
+/* hit_queue(x,y) -> slot index or -1; visible organic shape bounds. */
 hit_queue:
     sub esi,189
-    cmp esi,-14
+    cmp esi,-22
     jl .hq_miss
-    cmp esi,14
+    cmp esi,22
     jg .hq_miss
     xor r8d,r8d
     lea r9,[rip+qpos]
@@ -34,7 +34,7 @@ hit_queue:
     divss xmm0,xmm1
     mulss xmm0,xmm0
     cvtsi2ss xmm1,esi
-    mov eax,14
+    mov eax,22
     cvtsi2ss xmm2,eax
     divss xmm1,xmm2
     mulss xmm1,xmm1
@@ -96,18 +96,23 @@ FN handle_event
     mov eax,[rip+event+20]
     cmp eax,27
     je .in_quit
-    cmp byte ptr [rip+event+13],0 /* no repeated keydown */
-    jne input_again
-    cmp eax,114
-    je .in_reset
     cmp dword ptr [rip+mouse_down],0
-    jne input_again
-    cmp eax,32
-    je .in_drop
+    jne .in_key_drag
+    /* Repeated arrows are allowed for continuous aim, never repeated shots. */
     cmp eax,1073741904
     je .in_left
     cmp eax,1073741903
     je .in_right
+    cmp eax,1073741906
+    je .in_upkey
+    cmp eax,1073741905
+    je .in_downkey
+    cmp byte ptr [rip+event+13],0
+    jne input_again
+    cmp eax,114
+    je .in_reset
+    cmp eax,32
+    je .in_drop
     sub eax,49
     cmp eax,2
     ja input_again
@@ -115,16 +120,55 @@ FN handle_event
     lea rdx,[rip+qpos]
     mov edi,[rdx+rax*4]
     call set_aim
+    mov dword ptr [rip+key_aim],1
+    jmp input_again
+.in_key_drag:
+    cmp eax,114
+    jne input_again
+    cmp byte ptr [rip+event+13],0
+    je .in_reset
     jmp input_again
 .in_left:
-    mov edi,[rip+aim]
-    sub edi,15
-    call set_aim
-    jmp input_again
+    mov edi,-15
+    xor esi,esi
+    jmp .in_adjust
 .in_right:
-    mov edi,[rip+aim]
-    add edi,15
-    call set_aim
+    mov edi,15
+    xor esi,esi
+    jmp .in_adjust
+.in_upkey:
+    xor edi,edi
+    mov esi,-15
+    jmp .in_adjust
+.in_downkey:
+    xor edi,edi
+    mov esi,15
+.in_adjust:
+    /* Move the end of the aim vector in 2D, not the spawn origin. */
+    mov eax,[rip+key_dx]
+    add eax,edi
+    mov edx,[rip+key_dy]
+    add edx,esi
+    mov ecx,-120
+    cmp eax,ecx
+    cmovl eax,ecx
+    cmp edx,ecx
+    cmovl edx,ecx
+    mov ecx,120
+    cmp eax,ecx
+    cmovg eax,ecx
+    cmp edx,ecx
+    cmovg edx,ecx
+    /* Skip the zero vector so crossing through the origin reverses aim. */
+    mov ecx,eax
+    or ecx,edx
+    jnz .in_aim_store
+    mov eax,edi
+    mov edx,esi
+.in_aim_store:
+    mov [rip+key_dx],eax
+    mov [rip+key_dy],edx
+    mov dword ptr [rip+key_aim],1
     jmp input_again
 .in_motion:
     cmp dword ptr [rip+mouse_down],0
@@ -171,6 +215,7 @@ FN handle_event
     lea rdx,[rip+qpos]
     mov edi,[rdx+rax*4]
     call set_aim
+    mov dword ptr [rip+key_aim],0
     cmp dword ptr [rip+cooldown],0
     jne input_again
     mov dword ptr [rip+mouse_down],1
@@ -220,9 +265,10 @@ FN handle_event
     call drop
     jmp input_again
 .in_drop:
-    mov dword ptr [rip+launch_vx],0
-    mov eax,[rip+shot_default]
-    mov [rip+launch_vy],eax
+    mov edi,[rip+key_dx]
+    mov esi,[rip+key_dy]
+    call shot_vector
+    mov dword ptr [rip+key_aim],1
     call drop
     jmp input_again
 .in_reset:
@@ -245,6 +291,13 @@ input_again:
     mov dword ptr [rip+event+16],\state
     mov dword ptr [rip+event+20],\x
     mov dword ptr [rip+event+24],\y
+    call handle_event
+.endm
+/* Inject SDL keydown events, including arrow repeats. */
+.macro TEST_KEY key,repeat=0
+    mov dword ptr [rip+event],0x300
+    mov byte ptr [rip+event+13],\repeat
+    mov dword ptr [rip+event+20],\key
     call handle_event
 .endm
 FN test_input
@@ -326,8 +379,55 @@ FN test_input
     cmp dword ptr [rip+pcount],0
     jne .ti_fail7
     call cancel_drag
+    /* Left + down: angle changes, origin stays fixed and no shot yet. */
+    call reset_game
+    TEST_KEY 1073741904
+    TEST_KEY 1073741904,1
+    cmp dword ptr [rip+aim],240
+    jne .ti_fail8
+    cmp dword ptr [rip+key_dx],-30
+    jne .ti_fail8
+    cmp dword ptr [rip+pcount],0
+    jne .ti_fail8
+    TEST_KEY 32
+    movss xmm0,[rip+particles+VX]
+    comiss xmm0,[rip+fzero]
+    jae .ti_fail8
+    movss xmm0,[rip+particles+VY]
+    comiss xmm0,[rip+fzero]
+    jbe .ti_fail8
+    /* Up: cross through zero, then launch above the spawn position. */
+    call reset_game
+    .rept 5
+    TEST_KEY 1073741906
+    .endr
+    TEST_KEY 32
+    movss xmm0,[rip+particles+VY]
+    comiss xmm0,[rip+fzero]
+    jae .ti_fail9
+    /* Right: positive horizontal velocity; select preserves direction. */
+    call reset_game
+    TEST_KEY 1073741903
+    TEST_KEY 51
+    cmp dword ptr [rip+aim],355
+    jne .ti_fail10
+    TEST_KEY 32
+    movss xmm0,[rip+particles+VX]
+    comiss xmm0,[rip+fzero]
+    jbe .ti_fail10
+    /* Repeated space cannot spawn another mass. */
+    mov dword ptr [rip+cooldown],0
+    mov eax,[rip+pcount]
+    mov [rbp-4],eax
+    TEST_KEY 32,1
+    mov eax,[rbp-4]
+    cmp [rip+pcount],eax
+    jne .ti_fail10
     xor eax,eax
     END
+.ti_fail8: mov eax,48; END
+.ti_fail9: mov eax,49; END
+.ti_fail10: mov eax,50; END
 .ti_fail1: mov eax,41; END
 .ti_fail2: mov eax,42; END
 .ti_fail3: mov eax,43; END
