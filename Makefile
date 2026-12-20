@@ -13,7 +13,7 @@ SDL2.lib: SDL2.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
 kernel32.lib: kernel32.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
-game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc
+game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc ads_win.inc
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
 win_entry.o: win_entry.S
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@

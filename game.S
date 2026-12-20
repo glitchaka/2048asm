@@ -621,7 +621,7 @@ FN main
     mov dword ptr [rip+running],1
     mov dword ptr [rbp-24],0
     cmp dword ptr [rip+selftest],0
-    je .ma_loop
+    je .ma_ads_init
     call test_input
     mov [rbp-24],eax
     test eax,eax
@@ -631,12 +631,33 @@ FN main
     call physics
     call render
     jmp .ma_cleanup
+.ma_ads_init:
+#ifdef _WIN32
+    call ads_init
+#endif
 .ma_loop:
     call SDL_GetTicks_abi
     mov [rbp-20],eax
+#ifdef _WIN32
+    call ads_tick
+    test eax,eax
+    jz .ma_play
+    /* Keep the Windows message queue moving while the SDK covers the game. */
+.ma_ad_events:
+    lea rdi,[rip+event]
+    call SDL_PollEvent_abi
+    test eax,eax
+    jz .ma_frame_end
+    cmp dword ptr [rip+event],0x100 /* SDL_QUIT */
+    jne .ma_ad_events
+    mov dword ptr [rip+running],0
+    jmp .ma_frame_end
+.ma_play:
+#endif
     call input
     call physics
     call render
+.ma_frame_end:
     cmp dword ptr [rip+running],0
     je .ma_cleanup
     call SDL_GetTicks_abi
@@ -680,6 +701,9 @@ FN main
     pop rdi
     END
 #include "fluid.inc"
+#ifdef _WIN32
+#include "ads_win.inc"
+#endif
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif
