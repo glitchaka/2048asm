@@ -4,7 +4,7 @@ CLANG ?= clang
 LLD ?= lld-link
 .PHONY: all test windows clean
 all: jelly-merge-linux
-jelly-merge-linux: game.S
+jelly-merge-linux: game.S elastic.inc
 	$(CC) -O2 -g $< $(SDL_LIBS) -o $@
 test: jelly-merge-linux
 	SDL_VIDEODRIVER=dummy ./jelly-merge-linux --self-test
@@ -13,7 +13,7 @@ SDL2.lib: SDL2.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
 kernel32.lib: kernel32.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
-game-win.o: game.S
+game-win.o: game.S elastic.inc
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
 win_entry.o: win_entry.S
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@

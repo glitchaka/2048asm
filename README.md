@@ -6,7 +6,7 @@ Juego de escritorio inspirado en Jelly X2. Motor, física, lógica, interfaz y e
 
 - Selección de una de tres gelatinas, caída por gravedad, colisiones y fusiones de valores iguales.
 - Puntuación, récord durante la sesión, objetivo de 256 y continuación después del objetivo.
-- Deformación visual de las piezas, no simulación física de cuerpos blandos.
+- Gelatinas deformables con 32 nodos radiales, muelles, amortiguación y conservación aproximada del área; la malla determina los contactos y el contorno visible.
 - Fin de partida por desbordamiento sostenido.
 
 ## Controles
@@ -36,4 +36,4 @@ Colocar `SDL2.dll` de 64 bits junto a `JellyMerge.exe`. La DLL puede obtenerse e
 
 ## Estado
 
-Prototipo jugable, con pruebas deterministas de caída, límite inferior, colisiones, fusión y objetivo. El arte es procedural y original; no se incluyen recursos del juego de referencia. La física y la estética no son una reproducción exacta.
+Versión 0.2. Pruebas deterministas de caída, límite inferior, colisiones, fusión, objetivo, recuperación elástica, conservación del área y 1200 pasos de juego con lanzamientos repetidos. La física usa cuatro subpasos por cuadro; cada nodo tiene una coordenada radial y velocidad propias. Los contactos entre piezas se aproximan mediante la proyección de los vértices sobre el eje entre centros; no es un solucionador general de mallas 2D con movimiento tangencial libre. El área se proyecta al área de reposo de cada nivel. Los contornos se rasterizan por intersecciones de líneas horizontales con los segmentos de la malla. El arte es procedural y original; no se incluyen recursos del juego de referencia. La física y la estética no son una reproducción exacta.
