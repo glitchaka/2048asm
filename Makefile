@@ -11,7 +11,7 @@ glyphs.inc: tools/bake_glyphs.py
 	$(PYTHON) $<
 art_masks.inc: tools/bake_shapes.py
 	$(PYTHON) $<
-gel-merge-linux: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc power.inc menu.inc audio.inc $(AUDIO)
+gel-merge-linux: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc power.inc menu.inc audio.inc stress.inc $(AUDIO)
 	$(CC) -O2 -g $< $(MIXER_LIBS) $(SDL_LIBS) -o $@
 test: gel-merge-linux
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./gel-merge-linux --self-test
@@ -22,7 +22,7 @@ SDL2_mixer.lib: SDL2_mixer.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
 kernel32.lib: kernel32.def
 	$(LLD) /lib /def:$< /machine:x64 /out:$@
-game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc power.inc menu.inc audio.inc $(AUDIO)
+game-win.o: game.S fluid.inc ui.inc input.inc glyphs.inc art.inc art_masks.inc power.inc menu.inc audio.inc stress.inc $(AUDIO)
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@
 win_entry.o: win_entry.S
 	$(CLANG) --target=x86_64-pc-windows-msvc -c $< -o $@

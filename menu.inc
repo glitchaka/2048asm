@@ -53,6 +53,10 @@ FN draw_menu
     call organic
     LABEL 240,448,menu_exit,2,0xffe5ee
     LABEL 240,628,menu_hint,1,0xc090ae
+    cmp dword ptr [rip+st_armed],0
+    je .dm_done
+    LABEL 240,274,st_prompt,1,0xffdf88
+.dm_done:
     END
 menu_hit:
     xor eax,eax
@@ -75,6 +79,9 @@ menu_hit:
 .mh_ret:
     ret
 FN menu_event
+    call st_menu_event
+    test eax,eax
+    jnz .me_done
     mov eax,[rip+event]
     cmp eax,0x100
     je .me_exit

@@ -74,3 +74,9 @@ Es una aproximación de fluido particulado basada en interacciones locales, no u
 ## Audio y menú (0.7)
 
 Los cinco MP3 proporcionados están en `audio/`, junto con sus versiones PCM mono S16LE de 22050 Hz. El ensamblador incorpora los PCM con `.incbin`: no se necesitan archivos de audio en tiempo de ejecución. SDL2 reproduce los efectos Start/Continue, seleccionar poder, salir, lanzar y poder agotado. El menú permite iniciar, continuar o salir; la cabecera permite desplazar la ventana sin decoración en plataformas con SDL hit-test.
+
+## Diagnóstico oculto
+
+Desde una apertura nueva, mantener Shift y hacer clic izquierdo sobre el título GEL MERGE; escribir `test` sin Enter. `1` precarga 48 masas reales, `2` reinicia y lanza automáticamente cada 1000 ms; reduce el intervalo 100 ms cada 5 s hasta 16 ms (máximo un lanzamiento por cuadro). `P` pausa/reanuda lanzamientos; `Esc` vuelve al menú. No aparecen controles de diagnóstico en modo normal. Se ignora solo el fin por cuello lleno durante el estrés; se conservan las fusiones y límites de cuerpos/partículas, con reinicios automáticos en la rampa. No se conserva la puntuación de prueba.
+
+HUD: FPS, mayor intervalo entre cuadros y trabajo medio del último segundo, masas y partículas; en Windows también CPU del proceso normalizada por procesadores lógicos y conjunto de trabajo (MiB). Se registra una muestra por segundo en `%APPDATA%\ButtClapDev\GelMerge\stress.csv` (Linux: ruta de datos SDL, normalmente `~/.local/share/ButtClapDev/GelMerge/stress.csv`). Cerrar el modo para vaciar el búfer. Una sesión nueva sobrescribe el CSV. Incluye memoria pico/privada, CPU en centésimas de porcentaje, tiempos en microsegundos, lanzamientos y reinicios. Linux marca CPU/RAM como -1 (no medidos). GPU no medida. Sin telemetría ni dependencias adicionales. Pruebas automáticas de clave, precarga, lanzamiento y curva de aceleración.

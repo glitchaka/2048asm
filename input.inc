@@ -72,6 +72,11 @@ FN input
 .in_done:
     END
 FN handle_event
+    cmp dword ptr [rip+st_mode],0
+    je .in_not_stress
+    call st_event
+    jmp input_again
+.in_not_stress:
     cmp dword ptr [rip+menu_active],0
     je .in_dispatch
     call menu_event

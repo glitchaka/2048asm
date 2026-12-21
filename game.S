@@ -64,6 +64,20 @@ SDLWRAP Mix_FreeChunk
 SDLWRAP Mix_CloseAudio
 SDLWRAP Mix_Quit
 SDLWRAP SDL_SetWindowHitTest
+SDLWRAP SDL_GetModState
+SDLWRAP SDL_GetPerformanceCounter
+SDLWRAP SDL_GetPerformanceFrequency
+SDLWRAP SDL_GetCPUCount
+SDLWRAP SDL_GetPrefPath
+SDLWRAP SDL_free
+SDLWRAP SDL_snprintf
+SDLWRAP SDL_RWFromFile
+SDLWRAP SDL_RWwrite
+SDLWRAP SDL_RWclose
+#ifdef _WIN32
+SDLWRAP GetProcessTimes
+SDLWRAP K32GetProcessMemoryInfo
+#endif
 
 .equ N,96
 .equ SZ,32
@@ -557,6 +571,10 @@ FN render
     LABEL 240,292,str_win,3,0xffdf88
     LABEL 240,328,str_cont,2,0xffe5ee
 .re_present:
+    cmp dword ptr [rip+st_mode],0
+    je .re_no_stress
+    call st_draw
+.re_no_stress:
     mov rdi,[rip+renderer]
     xor esi,esi
     call SDL_SetRenderTarget_abi
@@ -710,6 +728,10 @@ FN main
     mov [rbp-24],eax
     test eax,eax
     jnz .ma_cleanup
+    call st_test
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
     call reset_game
     call drop
     call physics
@@ -719,12 +741,23 @@ FN main
     call SDL_GetTicks_abi
     mov [rbp-20],eax
     call input
+    cmp dword ptr [rip+st_mode],0
+    je .ma_normal
+    call st_frame_start
+    call st_tick
+    call physics
+    jmp .ma_draw
+.ma_normal:
     cmp dword ptr [rip+menu_active],0
     jne .ma_draw
     call aim_tick
     call physics
 .ma_draw:
     call render
+    cmp dword ptr [rip+st_mode],0
+    je .ma_no_sample
+    call st_frame_end
+.ma_no_sample:
     cmp dword ptr [rip+running],0
     je .ma_cleanup
     call SDL_GetTicks_abi
@@ -738,6 +771,7 @@ FN main
 .ma_uifail:
     mov dword ptr [rbp-24],1
 .ma_cleanup:
+    call st_finish
     call close_audio
     call destroy_art
     mov rdi,[rip+glyph_texture]
@@ -773,6 +807,7 @@ FN main
 #include "power.inc"
 #include "audio.inc"
 #include "menu.inc"
+#include "stress.inc"
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif
