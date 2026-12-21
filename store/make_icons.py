@@ -24,3 +24,20 @@ def icon(n):
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack(">IIBBBBB",n,n,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
 for name,n in (("StoreLogo.png",100),("Logo.png",150),("SmallLogo.png",44),("LargeLogo.png",480)):
     (out/name).write_bytes(icon(n))
+
+# Center the original gel mark on a 1920x1080 splash canvas.
+mark = icon(480)
+idat_len = struct.unpack(">I", mark[33:37])[0]
+pixels = zlib.decompress(mark[41:41+idat_len])
+bg = bytes((27,14,29))
+splash = bytearray()
+for y in range(1080):
+    splash.append(0)
+    if 300 <= y < 780:
+        p=(y-300)*1441+1
+        splash.extend(bg*720)
+        splash.extend(pixels[p:p+1440])
+        splash.extend(bg*720)
+    else:
+        splash.extend(bg*1920)
+(out/"SplashScreen.png").write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack(">IIBBBBB",1920,1080,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(splash,9))+chunk(b'IEND',b''))
