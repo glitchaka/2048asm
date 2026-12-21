@@ -28,3 +28,15 @@ EXPORTS
     SDL_InitSubSystem
     SDL_SetWindowHitTest
     SDL_RWFromConstMem
+    SDL_GetModState
+    SDL_GetPerformanceCounter
+    SDL_GetPerformanceFrequency
+    SDL_GetCPUCount
+    SDL_GetPrefPath
+    SDL_free
+    SDL_snprintf
+    SDL_RWFromFile
+    SDL_RWwrite
+    SDL_RWclose
+    SDL_SetModState
+    SDL_PushEvent

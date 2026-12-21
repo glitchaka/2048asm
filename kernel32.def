@@ -2,3 +2,5 @@ LIBRARY KERNEL32.dll
 EXPORTS
     ExitProcess
     GetCommandLineW
+    GetProcessTimes
+    K32GetProcessMemoryInfo

@@ -64,6 +64,22 @@ SDLWRAP Mix_FreeChunk
 SDLWRAP Mix_CloseAudio
 SDLWRAP Mix_Quit
 SDLWRAP SDL_SetWindowHitTest
+SDLWRAP SDL_GetModState
+SDLWRAP SDL_SetModState
+SDLWRAP SDL_PushEvent
+SDLWRAP SDL_GetPerformanceCounter
+SDLWRAP SDL_GetPerformanceFrequency
+SDLWRAP SDL_GetCPUCount
+SDLWRAP SDL_GetPrefPath
+SDLWRAP SDL_free
+SDLWRAP SDL_snprintf
+SDLWRAP SDL_RWFromFile
+SDLWRAP SDL_RWwrite
+SDLWRAP SDL_RWclose
+#ifdef _WIN32
+SDLWRAP GetProcessTimes
+SDLWRAP K32GetProcessMemoryInfo
+#endif
 
 .equ N,96
 .equ SZ,32
@@ -106,7 +122,7 @@ shot_default: .float 3.0
 radii: .float 0,22,25,28,32,36,41,46,52,59,65,71,77,83,89,95
 colors: .long 0,0xf8c7de,0xfac486,0xe778b5,0xffeacb,0xb66ddd,0xff789e,0xe8a4f4,0xffd877,0x96ddec,0x90d4a0,0x63c6ad,0xff91a1,0x94dafa,0xc1a9f4,0xfaf1ca
 qpos: .long 125,240,355
-window_name: .asciz "Gel Merge | x86-64 ASM"
+window_name: .asciz "Gel Merge | ButtClapDev | x86-64 ASM"
 str_title: .asciz "GEL MERGE"
 str_arrow: .asciz "TO"
 str_score: .asciz "SCORE"
@@ -557,6 +573,10 @@ FN render
     LABEL 240,292,str_win,3,0xffdf88
     LABEL 240,328,str_cont,2,0xffe5ee
 .re_present:
+    cmp dword ptr [rip+st_mode],0
+    je .re_no_stress
+    call st_draw
+.re_no_stress:
     mov rdi,[rip+renderer]
     xor esi,esi
     call SDL_SetRenderTarget_abi
@@ -710,6 +730,10 @@ FN main
     mov [rbp-24],eax
     test eax,eax
     jnz .ma_cleanup
+    call st_test
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
     call reset_game
     call drop
     call physics
@@ -719,12 +743,23 @@ FN main
     call SDL_GetTicks_abi
     mov [rbp-20],eax
     call input
+    cmp dword ptr [rip+st_mode],0
+    je .ma_normal
+    call st_frame_start
+    call st_tick
+    call physics
+    jmp .ma_draw
+.ma_normal:
     cmp dword ptr [rip+menu_active],0
     jne .ma_draw
     call aim_tick
     call physics
 .ma_draw:
     call render
+    cmp dword ptr [rip+st_mode],0
+    je .ma_no_sample
+    call st_frame_end
+.ma_no_sample:
     cmp dword ptr [rip+running],0
     je .ma_cleanup
     call SDL_GetTicks_abi
@@ -738,6 +773,7 @@ FN main
 .ma_uifail:
     mov dword ptr [rbp-24],1
 .ma_cleanup:
+    call st_finish
     call close_audio
     call destroy_art
     mov rdi,[rip+glyph_texture]
@@ -773,6 +809,7 @@ FN main
 #include "power.inc"
 #include "audio.inc"
 #include "menu.inc"
+#include "stress.inc"
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif

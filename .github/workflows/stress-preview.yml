@@ -1,0 +1,115 @@
+name: Stress diagnostic preview
+on:
+  push:
+    branches: ['diagnostics/stress-mode']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-v0.9.3-preview
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      SDL_VERSION: 2.30.12
+      MIXER_VERSION: 2.8.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make libsdl2-dev libsdl2-mixer-dev clang lld zip unzip python3-pil python3-cairosvg fonts-lato xvfb xdotool xauth
+      - name: Build and test Linux
+        run: |
+          make PYTHON=/usr/bin/python3
+          make test
+          test -s "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv"
+          test "$(wc -l < "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv")" -ge 2
+      - name: Exercise hidden gesture with real X11 keyboard and mouse input
+        run: xvfb-run -a -s "-screen 0 1024x900x24" bash tools/test_stress_ui.sh
+      - name: Build Windows x64
+        run: make windows
+      - name: Package executables and SDL runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/windows dist/linux sdl mixer
+          curl --fail --location --retry 3 "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL2-${SDL_VERSION}-win32-x64.zip" -o sdl.zip
+          unzip -q sdl.zip -d sdl
+          dll="$(find sdl -type f -iname SDL2.dll -print -quit)"
+          test -n "$dll"
+          cp "$dll" dist/windows/SDL2.dll
+          curl --fail --location --retry 3 "https://www.libsdl.org/projects/SDL_mixer/release/SDL2_mixer-${MIXER_VERSION}-win32-x64.zip" -o mixer.zip
+          unzip -q mixer.zip -d mixer
+          test -n "$(find mixer -type f -iname SDL2_mixer.dll -print -quit)"
+          find mixer -type f -iname '*.dll' ! -iname SDL2.dll -exec cp '{}' dist/windows/ ';'
+          mkdir -p dist/windows/mixer-notices
+          (cd mixer && find . -type f \( -iname '*license*' -o -iname '*copying*' \) -exec cp --parents '{}' ../dist/windows/mixer-notices/ ';')
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-${MIXER_VERSION}/LICENSE.txt" -o dist/windows/SDL2-mixer-LICENSE.txt
+          cp GelMerge.exe README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/windows/
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL/release-${SDL_VERSION}/LICENSE.txt" -o dist/windows/SDL2-LICENSE.txt
+          cp gel-merge-linux README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/linux/
+          (cd dist/windows && zip -r ../gel-merge-v0.9.3-preview-windows-x64.zip ./*)
+          tar -C dist/linux -czf dist/gel-merge-v0.9.3-preview-linux-x64.tar.gz .
+          file dist/windows/GelMerge.exe dist/windows/SDL2.dll dist/linux/gel-merge-linux
+          (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-binaries
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+  windows-test:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-binaries
+          path: dist
+      - name: Run packaged Windows executable and SDL2 self-test
+        shell: pwsh
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          Expand-Archive -LiteralPath 'dist/gel-merge-v0.9.3-preview-windows-x64.zip' -DestinationPath windows -Force
+          $exe = (Resolve-Path 'windows/GelMerge.exe').Path
+          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
+          if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            throw 'Windows self-test timed out'
+          }
+          $process.Refresh()
+          if ($process.ExitCode -ne 0) { throw "Windows self-test failed: $($process.ExitCode)" }
+          $csv = Join-Path $env:APPDATA 'ButtClapDev/GelMerge/stress-selftest.csv'
+          if (!(Test-Path $csv) -or (Get-Content $csv).Count -lt 2) { throw 'Stress CSV not produced' }
+          Write-Host 'Packaged Windows executable passed its tests.'
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build, windows-test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: v0.9.3-preview
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-binaries
+          path: dist
+      - name: Verify checksums and publish GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite published binaries."
+            exit 1
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Gel Merge — ButtClapDev preview" --prerelease --notes "ButtClapDev branding; hidden diagnostic mode preserved. Preview only, music redistribution rights pending verification." dist/gel-merge-v0.9.3-preview-windows-x64.zip dist/gel-merge-v0.9.3-preview-linux-x64.tar.gz dist/SHA256SUMS.txt

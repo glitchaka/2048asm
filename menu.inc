@@ -5,6 +5,7 @@ menu_continue: .asciz "CONTINUE"
 menu_exit: .asciz "EXIT"
 menu_sub: .asciz "2 TO 256"
 menu_hint: .asciz "DRAG TO AIM AND RELEASE"
+menu_studio: .asciz "BUTTCLAPDEV"
 .bss
 .align 4
 menu_active: .zero 4
@@ -53,6 +54,11 @@ FN draw_menu
     call organic
     LABEL 240,448,menu_exit,2,0xffe5ee
     LABEL 240,628,menu_hint,1,0xc090ae
+    LABEL 240,705,menu_studio,1,0xe4bdd5
+    cmp dword ptr [rip+st_armed],0
+    je .dm_done
+    LABEL 240,274,st_prompt,1,0xffdf88
+.dm_done:
     END
 menu_hit:
     xor eax,eax
@@ -75,6 +81,9 @@ menu_hit:
 .mh_ret:
     ret
 FN menu_event
+    call st_menu_event
+    test eax,eax
+    jnz .me_done
     mov eax,[rip+event]
     cmp eax,0x100
     je .me_exit
