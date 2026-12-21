@@ -19,13 +19,15 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make libsdl2-dev libsdl2-mixer-dev clang lld zip unzip python3-pil python3-cairosvg fonts-lato
+          sudo apt-get install -y gcc make libsdl2-dev libsdl2-mixer-dev clang lld zip unzip python3-pil python3-cairosvg fonts-lato xvfb xdotool xauth
       - name: Build and test Linux
         run: |
           make PYTHON=/usr/bin/python3
           make test
           test -s "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv"
           test "$(wc -l < "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv")" -ge 2
+      - name: Exercise hidden gesture with real X11 keyboard and mouse input
+        run: xvfb-run -a -s "-screen 0 1024x900x24" bash tools/test_stress_ui.sh
       - name: Build Windows x64
         run: make windows
       - name: Package executables and SDL runtime

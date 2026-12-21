@@ -785,8 +785,12 @@ FN st_test
     call render
     sub dword ptr [rip+st_sample],1000
     call st_frame_end
-    cmp dword ptr [rip+st_fps],0
-    je .sttest_fail
+    cmp dword ptr [rip+st_frames],0
+    jne .sttest_fail
+#ifdef _WIN32
+    cmp dword ptr [rip+st_ram],0
+    jle .sttest_fail
+#endif
     call st_ramp
     call st_tick
     cmp dword ptr [rip+st_drops],1
