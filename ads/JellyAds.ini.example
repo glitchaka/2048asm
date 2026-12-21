@@ -1,0 +1,14 @@
+[ads]
+; Enable only after the application is approved, privacy disclosures are complete,
+; and the two audience fields have been set deliberately.
+enabled=0
+app_id=
+interstitial_placement=
+; -1 = not classified; 0 = not directed to children under 13; 1 = COPPA applies
+coppa=-1
+; Default to opting out of data sharing; GDPR consent is handled by the SDK.
+ccpa_opt_out=1
+; A completed game is a transition to the GAME OVER state (not pressing R).
+every_n_games=5
+first_ad_after_seconds=1800
+minimum_seconds_between_ads=1200

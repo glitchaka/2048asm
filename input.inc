@@ -137,10 +137,8 @@ FN handle_event
     sub eax,49
     cmp eax,2
     ja input_again
+    /* Selection changes the queued value only; launcher origin and aim are independent. */
     mov [rip+selected],eax
-    lea rdx,[rip+qpos]
-    mov edi,[rdx+rax*4]
-    call set_aim
     mov dword ptr [rip+key_aim],1
     jmp input_again
 .in_key_drag:
@@ -215,10 +213,9 @@ FN handle_event
     jg input_again
     mov eax,[rip+selected]
 .in_pick:
+    /* Selection changes the queued value only; launcher origin and aim are independent. */
     mov [rip+selected],eax
-    lea rdx,[rip+qpos]
-    mov edi,[rdx+rax*4]
-    call set_aim
+    mov dword ptr [rip+key_aim],1
     cmp dword ptr [rip+cooldown],0
     jne input_again
     mov dword ptr [rip+mouse_down],1
@@ -508,19 +505,19 @@ FN test_input
     movss xmm0,[rip+particles+VY]
     comiss xmm0,[rip+fzero]
     jae .ti_fail9
-    /* Right: target remains fixed when switching to the rightmost slot. */
+    /* Right: origin, vector and velocity remain fixed on changing slots. */
     call reset_game
     TEST_KEY 1073741903
     call aim_tick
     TEST_KEY 51
-    cmp dword ptr [rip+aim],355
+    cmp dword ptr [rip+aim],240
     jne .ti_fail10
-    cmp dword ptr [rip+key_dx],-113
+    cmp dword ptr [rip+key_dx],2
     jne .ti_fail10
     TEST_KEY 32
     movss xmm0,[rip+particles+VX]
     comiss xmm0,[rip+fzero]
-    jae .ti_fail10
+    jbe .ti_fail10
     /* Repeated space cannot spawn another mass. */
     mov dword ptr [rip+cooldown],0
     mov eax,[rip+pcount]
@@ -529,7 +526,7 @@ FN test_input
     mov eax,[rbp-4]
     cmp [rip+pcount],eax
     jne .ti_fail10
-    xor eax,eax
+    call test_aim_selection
     END
 .ti_fail8: mov eax,48; END
 .ti_fail9: mov eax,49; END
@@ -541,3 +538,87 @@ FN test_input
 .ti_fail5: mov eax,45; END
 .ti_fail6: mov eax,46; END
 .ti_fail7: mov eax,47; END
+
+/* Regression: both keyboard and mouse selection must preserve the complete
+ * trajectory, and all three queued values must use the identical actual shot. */
+.macro TEST_AIM_STATE slot
+    cmp dword ptr [rip+selected],\slot
+    jne .tas_fail
+    cmp dword ptr [rip+aim],240
+    jne .tas_fail
+    cmp dword ptr [rip+key_dx],-72
+    jne .tas_fail
+    cmp dword ptr [rip+key_dy],115
+    jne .tas_fail
+    cmp dword ptr [rip+key_aim],1
+    jne .tas_fail
+    cmp dword ptr [rip+pcount],0
+    jne .tas_fail
+.endm
+.macro TEST_AIM_SLOT slot,key,x,level
+    call reset_game
+    mov dword ptr [rip+queue],1
+    mov dword ptr [rip+queue+4],2
+    mov dword ptr [rip+queue+8],3
+    mov dword ptr [rip+key_dx],-72
+    mov dword ptr [rip+key_dy],115
+    mov dword ptr [rip+key_aim],1
+    TEST_KEY \key
+    TEST_AIM_STATE \slot
+    TEST_MOUSE 0x401,\x,189,0x101
+    TEST_AIM_STATE \slot
+    TEST_MOUSE 0x402,\x,189,1
+    TEST_AIM_STATE \slot
+    mov edi,-72
+    mov esi,115
+    call shot_vector
+    mov eax,[rip+launch_vx]
+    mov [rbp-4],eax
+    mov eax,[rip+launch_vy]
+    mov [rbp-8],eax
+    TEST_KEY 32
+    cmp dword ptr [rip+pcount],0
+    je .tas_fail
+    cmp dword ptr [rip+bodies+LV],\level
+    jne .tas_fail
+    cmp dword ptr [rip+bodies+X],0x43700000 /* 240.0 */
+    jne .tas_fail
+    mov eax,[rbp-4]
+    cmp [rip+bodies+VX],eax
+    jne .tas_fail
+    cmp [rip+particles+VX],eax
+    jne .tas_fail
+    mov eax,[rbp-8]
+    cmp [rip+bodies+VY],eax
+    jne .tas_fail
+    cmp [rip+particles+VY],eax
+    jne .tas_fail
+.endm
+FN test_aim_selection
+    sub rsp,16
+    TEST_AIM_SLOT 0,49,125,1
+    TEST_AIM_SLOT 1,50,240,2
+    TEST_AIM_SLOT 2,51,355,3
+    /* Test repeated changes without a reset as well. */
+    call reset_game
+    mov dword ptr [rip+key_dx],-72
+    mov dword ptr [rip+key_dy],115
+    mov dword ptr [rip+key_aim],1
+    TEST_KEY 49
+    TEST_AIM_STATE 0
+    TEST_KEY 51
+    TEST_AIM_STATE 2
+    TEST_KEY 50
+    TEST_AIM_STATE 1
+    TEST_MOUSE 0x401,355,189,0x101
+    TEST_AIM_STATE 2
+    TEST_MOUSE 0x402,355,189,1
+    TEST_AIM_STATE 2
+    TEST_MOUSE 0x401,125,189,0x101
+    TEST_MOUSE 0x402,125,189,1
+    TEST_AIM_STATE 0
+    xor eax,eax
+    END
+.tas_fail:
+    mov eax,51
+    END

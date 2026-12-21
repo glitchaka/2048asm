@@ -211,6 +211,7 @@ FN reset_game
     mov dword ptr [rip+launch_vx],0
     mov dword ptr [rip+launch_vy],0
     mov dword ptr [rip+selected],1
+    /* Independent launcher origin: not a property of the three queue slots. */
     mov dword ptr [rip+aim],240
     mov dword ptr [rip+key_aim],0
     mov dword ptr [rip+key_dx],0
@@ -569,25 +570,6 @@ FN render
     pop r13
     pop r12
     END
-/* aim clamping based on selected queue jelly. */
-set_aim:
-    mov ecx,[rip+selected]
-    lea rdx,[rip+queue]
-    mov ecx,[rdx+rcx*4]
-    lea rdx,[rip+radii]
-    cvtss2si ecx,[rdx+rcx*4]
-    lea eax,[rcx+LEFT]
-    cmp edi,eax
-    cmovl edi,eax
-    mov eax,RIGHT
-    sub eax,ecx
-    cmp edi,eax
-    cmovg edi,eax
-    mov eax,[rip+aim]
-    sub eax,edi
-    add [rip+key_dx],eax /* preserve absolute target */
-    mov [rip+aim],edi
-    ret
 #include "input.inc"
 /* Pixel drag vector -> bounded velocity, direction preserved. */
 shot_vector:
@@ -700,6 +682,9 @@ FN main
     cmp dword ptr [rip+selftest],0
     jne .ma_test
     mov dword ptr [rip+menu_active],1
+#ifdef _WIN32
+    call ads_init /* optional, never during self-test */
+#endif
     jmp .ma_loop
 .ma_test:
     call test_audio
@@ -726,6 +711,31 @@ FN main
 .ma_loop:
     call SDL_GetTicks_abi
     mov [rbp-20],eax
+#ifdef _WIN32
+    call ads_tick
+    test eax,eax
+    jz .ma_play
+    /* Keep pumping native events while an interstitial is visible; pause gameplay. */
+    mov dword ptr [rip+key_held],0
+    mov dword ptr [rip+key_ticks],0
+    call power_cancel
+    call cancel_drag
+.ma_ad_events:
+    lea rdi,[rip+event]
+    call SDL_PollEvent_abi
+    test eax,eax
+    jz .ma_frame_end
+    cmp dword ptr [rip+event],0x100
+    je .ma_ad_quit
+    cmp dword ptr [rip+event],0x200
+    jne .ma_ad_events
+    cmp byte ptr [rip+event+12],14
+    jne .ma_ad_events
+.ma_ad_quit:
+    mov dword ptr [rip+running],0
+    jmp .ma_frame_end
+.ma_play:
+#endif
     call input
     cmp dword ptr [rip+menu_active],0
     jne .ma_draw
@@ -733,6 +743,7 @@ FN main
     call physics
 .ma_draw:
     call render
+.ma_frame_end:
     cmp dword ptr [rip+running],0
     je .ma_cleanup
     call SDL_GetTicks_abi
@@ -781,6 +792,9 @@ FN main
 #include "power.inc"
 #include "audio.inc"
 #include "menu.inc"
+#ifdef _WIN32
+#include "ads_win.inc"
+#endif
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif

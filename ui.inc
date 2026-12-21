@@ -193,6 +193,9 @@ FN draw_shot_guide
     sub rsp,32
     cmp dword ptr [rip+mouse_down],0
     jne .dg_mouse
+.dg_idle:
+    cmp dword ptr [rip+key_aim],0
+    je .dg_done
     mov edi,[rip+key_dx]
     add edi,[rip+aim]
     mov esi,[rip+key_dy]
@@ -206,14 +209,14 @@ FN draw_shot_guide
     jmp .dg_vector
 .dg_mouse:
     cmp dword ptr [rip+mouse_moved],0
-    je .dg_done
+    je .dg_idle
     mov edi,[rip+shot_x]
     sub edi,[rip+aim]
     mov esi,[rip+shot_y]
     sub esi,189
     call drag_distance
     cmp eax,100
-    jl .dg_done
+    jl .dg_idle
     mov edi,[rip+shot_x]
     sub edi,[rip+aim]
     mov esi,[rip+shot_y]
