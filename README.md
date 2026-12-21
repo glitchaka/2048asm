@@ -1,5 +1,7 @@
 # Gel Merge
 
+Desarrollado por **ButtClapDev**.
+
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo.
 
 ## v0.9.0 — Gel Merge y música

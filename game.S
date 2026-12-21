@@ -122,7 +122,7 @@ shot_default: .float 3.0
 radii: .float 0,22,25,28,32,36,41,46,52,59,65,71,77,83,89,95
 colors: .long 0,0xf8c7de,0xfac486,0xe778b5,0xffeacb,0xb66ddd,0xff789e,0xe8a4f4,0xffd877,0x96ddec,0x90d4a0,0x63c6ad,0xff91a1,0x94dafa,0xc1a9f4,0xfaf1ca
 qpos: .long 125,240,355
-window_name: .asciz "Gel Merge | x86-64 ASM"
+window_name: .asciz "Gel Merge | ButtClapDev | x86-64 ASM"
 str_title: .asciz "GEL MERGE"
 str_arrow: .asciz "TO"
 str_score: .asciz "SCORE"
