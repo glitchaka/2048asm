@@ -1,12 +1,13 @@
 # 2048asm — Jelly Merge
 
-Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo. El puente opcional del SDK publicitario de Windows está en C++.
+Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo.
 
-## v0.8.0 — Trayectoria independiente y SDK opcional de Windows
+## v0.8.1 — Trayectoria independiente, sin publicidad
+
+- Retirado el SDK publicitario y su puente nativo. Los paquetes de escritorio no incluyen componentes de publicidad ni necesitan configurarlos.
 
 - Los puestos 1, 2 y 3 solo seleccionan el valor de la próxima masa. El origen central (x=240) y el vector de lanzamiento son independientes del puesto. La guía no gira ni desaparece al alternar con teclas o clics sin arrastre. Las flechas y el arrastre modifican deliberadamente el vector; el lanzamiento real comparte ese origen y vector.
-- SDK Liftoff/Vungle Win32 7.2.0 integrado desde `monetization/liftoff-win32`. El puente y el SDK se incluyen en el ZIP de Windows; la configuración `JellyAds.ini` viene desactivada hasta que el editor proporcione identificadores válidos y complete los requisitos de consentimiento. Linux no solicita anuncios. Véase [ads/README.md](ads/README.md).
-- Prueba de regresión de selección por teclado y ratón, origen y velocidades de las tres masas; pruebas del puente y de su política publicitaria en CI.
+- Prueba de regresión de selección por teclado y ratón, origen y velocidades de las tres masas en CI.
 
 ## Ventana sin marco, objetivo persistente y poderes
 
@@ -65,4 +66,4 @@ Es una aproximación de fluido particulado basada en interacciones locales, no u
 
 ## Audio y menú (0.7)
 
-Los cinco MP3 proporcionados están en `audio/`, junto con sus versiones PCM mono S16LE de 22050 Hz. El ensamblador incorpora los PCM con `.incbin`: no se necesitan archivos de audio en tiempo de ejecución. SDL2 reproduce los efectos Start/Continue, seleccionar poder, salir, lanzar y poder agotado. El menú permite iniciar, continuar o salir; la cabecera permite desplazar la ventana sin decoración en plataformas con SDL hit-test. El SDK publicitario opcional para Windows está integrado desde v0.8; no se activa sin configurar el archivo JellyAds.ini.
+Los cinco MP3 proporcionados están en `audio/`, junto con sus versiones PCM mono S16LE de 22050 Hz. El ensamblador incorpora los PCM con `.incbin`: no se necesitan archivos de audio en tiempo de ejecución. SDL2 reproduce los efectos Start/Continue, seleccionar poder, salir, lanzar y poder agotado. El menú permite iniciar, continuar o salir; la cabecera permite desplazar la ventana sin decoración en plataformas con SDL hit-test.

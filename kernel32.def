@@ -2,5 +2,3 @@ LIBRARY KERNEL32.dll
 EXPORTS
     ExitProcess
     GetCommandLineW
-    LoadLibraryExW
-    GetProcAddress
