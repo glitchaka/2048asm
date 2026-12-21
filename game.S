@@ -1,4 +1,4 @@
-/* Jelly Merge - x86-64 assembly, GNU assembler Intel syntax. */
+/* Gel Merge - x86-64 assembly, GNU assembler Intel syntax. */
 .intel_syntax noprefix
 #ifdef _WIN32
 /* Internal calls use SysV registers. Translate at SDL boundary for Win64. */
@@ -47,12 +47,22 @@ SDLWRAP SDL_SetRenderTarget
 SDLWRAP SDL_RenderCopy
 SDLWRAP SDL_CaptureMouse
 SDLWRAP SDL_InitSubSystem
-SDLWRAP SDL_OpenAudioDevice
-SDLWRAP SDL_PauseAudioDevice
-SDLWRAP SDL_QueueAudio
-SDLWRAP SDL_GetQueuedAudioSize
-SDLWRAP SDL_ClearQueuedAudio
-SDLWRAP SDL_CloseAudioDevice
+SDLWRAP SDL_RWFromConstMem
+SDLWRAP Mix_Init
+SDLWRAP Mix_OpenAudioDevice
+SDLWRAP Mix_AllocateChannels
+SDLWRAP Mix_QuickLoad_RAW
+SDLWRAP Mix_LoadMUS_RW
+SDLWRAP Mix_VolumeMusic
+SDLWRAP Mix_PlayMusic
+SDLWRAP Mix_PlayChannelTimed
+SDLWRAP Mix_PlayingMusic
+SDLWRAP Mix_HaltMusic
+SDLWRAP Mix_HaltChannel
+SDLWRAP Mix_FreeMusic
+SDLWRAP Mix_FreeChunk
+SDLWRAP Mix_CloseAudio
+SDLWRAP Mix_Quit
 SDLWRAP SDL_SetWindowHitTest
 
 .equ N,96
@@ -96,13 +106,13 @@ shot_default: .float 3.0
 radii: .float 0,22,25,28,32,36,41,46,52,59,65,71,77,83,89,95
 colors: .long 0,0xf8c7de,0xfac486,0xe778b5,0xffeacb,0xb66ddd,0xff789e,0xe8a4f4,0xffd877,0x96ddec,0x90d4a0,0x63c6ad,0xff91a1,0x94dafa,0xc1a9f4,0xfaf1ca
 qpos: .long 125,240,355
-window_name: .asciz "Jelly Merge | x86-64 ASM"
-str_title: .asciz "JELLY MERGE"
+window_name: .asciz "Gel Merge | x86-64 ASM"
+str_title: .asciz "GEL MERGE"
 str_arrow: .asciz "TO"
 str_score: .asciz "SCORE"
 str_best: .asciz "BEST"
 str_next: .asciz "CHOOSE 1 2 3"
-str_help: .asciz "DRAG A JELLY TO THROW"
+str_help: .asciz "DRAG A GEL TO THROW"
 str_keyaim: .asciz "ARROWS AIM   SPACE THROW"
 str_keys: .asciz "1 2 3 SELECT   R RESTART"
 str_over: .asciz "GAME OVER"

@@ -3,3 +3,5 @@
 *.exe
 jelly-merge-linux
 SDL2.dll
+gel-merge-linux
+SDL2_mixer.dll

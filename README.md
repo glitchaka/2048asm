@@ -1,6 +1,13 @@
-# 2048asm — Jelly Merge
+# Gel Merge
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo.
+
+## v0.9.0 — Gel Merge y música
+
+- Gel Merge es el nombre visible del juego; el repositorio se mantiene como 2048asm.
+- La música de fondo se reproduce en bucle desde el menú, durante la partida y entre rondas. Los cinco efectos se mezclan independientemente; volumen musical al 25 %.
+- Música MP3 incrustada mediante `.incbin`, sin buscar archivos en tiempo de ejecución. Esta edición de prueba incluye los primeros 187,44 segundos de la pista proporcionada: la transferencia completa de 2 h 03 min no se completó. El archivo se puede sustituir en compilación por la pista completa sin cambiar el motor.
+- SDL2_mixer 2.8.1 para Windows (incluido con SDL2 en el ZIP); Linux requiere SDL2_mixer y SDL2. Véase [MUSIC-CREDITS.md](MUSIC-CREDITS.md). El autor afirma que la pista es libre de copyright; la licencia de redistribución comercial de la publicación original no se ha verificado independientemente.
 
 ## v0.8.1 — Trayectoria independiente, sin publicidad
 
@@ -37,19 +44,19 @@ Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador 
 
 Descargas: https://github.com/glitchaka/2048asm/releases
 
-- Windows x64: extraer el ZIP completo y ejecutar `JellyMerge.exe`. El ZIP de release incluye SDL2.dll.
-- Linux x64: extraer el tar.gz, instalar la biblioteca SDL2 de ejecución (`libsdl2-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./jelly-merge-linux`.
+- Windows x64: extraer el ZIP completo y ejecutar `GelMerge.exe`. El ZIP de release incluye SDL2.dll.
+- Linux x64: extraer el tar.gz, instalar SDL2 y SDL2_mixer de ejecución (`libsdl2-2.0-0` y `libsdl2-mixer-2.0-0` en Debian/Ubuntu, o equivalente), ejecutar `./gel-merge-linux`.
 
 Controles: ratón izquierdo sobre una pieza superior, arrastrar y soltar; clic sin desplazamiento solo selecciona. Teclado: 1–3 seleccionan la pieza, las cuatro flechas mueven el objetivo (mantener para ajuste continuo), Espacio lanza en la dirección indicada, R reinicia, Esc cancela un poder activo o vuelve al menú. Los poderes se activan exclusivamente mediante sus botones.
 
 ## Compilar y probar
 
-Linux (GCC, Make, SDL2 de desarrollo):
+Linux (GCC, Make, SDL2 y SDL2_mixer de desarrollo):
 
 ```sh
 make
 make test
-./jelly-merge-linux
+./gel-merge-linux
 ```
 
 Windows x64 (compilación cruzada con Clang y LLD):
@@ -58,7 +65,7 @@ Windows x64 (compilación cruzada con Clang y LLD):
 make windows
 ```
 
-Junto al EXE se necesita SDL2.dll x64 de SDL2. Los sprites tipográficos se rasterizaron a partir de Lato Medium; aviso de licencia en `NOTICE-LATO.txt`. El ejecutable admite `--self-test` también en Windows, sin depender del CRT. Para pruebas sin ventana: `SDL_VIDEODRIVER=dummy`.
+Junto al EXE se necesitan SDL2.dll y SDL2_mixer.dll x64; se incluyen en el ZIP de release. Los sprites tipográficos se rasterizaron a partir de Lato Medium; aviso de licencia en `NOTICE-LATO.txt`. El ejecutable admite `--self-test` también en Windows, sin depender del CRT. Para pruebas sin ventana: `SDL_VIDEODRIVER=dummy`.
 
 ## Alcance y validación
 

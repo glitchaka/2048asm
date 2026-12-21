@@ -26,10 +26,5 @@ EXPORTS
     SDL_RenderCopy
     SDL_CaptureMouse
     SDL_InitSubSystem
-    SDL_OpenAudioDevice
-    SDL_PauseAudioDevice
-    SDL_QueueAudio
-    SDL_GetQueuedAudioSize
-    SDL_ClearQueuedAudio
-    SDL_CloseAudioDevice
     SDL_SetWindowHitTest
+    SDL_RWFromConstMem

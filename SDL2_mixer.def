@@ -1,0 +1,17 @@
+LIBRARY SDL2_mixer.dll
+EXPORTS
+    Mix_Init
+    Mix_OpenAudioDevice
+    Mix_AllocateChannels
+    Mix_QuickLoad_RAW
+    Mix_LoadMUS_RW
+    Mix_VolumeMusic
+    Mix_PlayMusic
+    Mix_PlayChannelTimed
+    Mix_PlayingMusic
+    Mix_HaltMusic
+    Mix_HaltChannel
+    Mix_FreeMusic
+    Mix_FreeChunk
+    Mix_CloseAudio
+    Mix_Quit
