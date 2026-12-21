@@ -1,7 +1,8 @@
 /* Hidden benchmark. Mode: 0 off, 1 ready, 2 fill, 3 ramp, 4 pause. */
 .section .rodata
 st_word: .ascii "test"
-st_prompt: .asciz "TYPE TEST"
+st_prompt: .asciz "TYPE TEST - RESET GAME"
+st_testpathfmt: .asciz "%sstress-selftest.csv"
 st_ready: .asciz "STRESS READY"
 st_filling: .asciz "STRESS FILL"
 st_ramping: .asciz "STRESS RAMP"
@@ -21,6 +22,7 @@ st_header: .asciz "elapsed_ms,mode,interval_ms,drops,resets,masses,particles,fps
 .align 8
 st_mode: .zero 4
 st_armed: .zero 4
+st_shift: .zero 4
 st_idx: .zero 4
 st_best: .zero 4
 st_rng: .zero 4
@@ -65,9 +67,9 @@ FN st_arm
     jl .sta_no
     cmp edi,452
     jg .sta_no
-    cmp esi,165
+    cmp esi,140
     jl .sta_no
-    cmp esi,220
+    cmp esi,240
     jg .sta_no
     mov dword ptr [rip+st_armed],1
     mov eax,1
@@ -102,35 +104,75 @@ FN st_unlock
     xor eax,eax
     END
 FN st_menu_event
-    cmp dword ptr [rip+menu_started],0
-    jne .stm_no
     mov eax,[rip+event]
-    cmp eax,0x401
-    jne .stm_key
-    cmp byte ptr [rip+event+16],1
-    jne .stm_no
-    call SDL_GetModState_abi
-    mov edx,eax
-    mov edi,[rip+event+20]
-    mov esi,[rip+event+24]
-    call st_arm
-    END
-.stm_key:
     cmp eax,0x300
-    jne .stm_focus
-    cmp byte ptr [rip+event+13],0
-    jne .stm_no
-    mov edi,[rip+event+20]
-    /* Releasing Shift generates key-up, not a password character. */
-    call st_unlock
-    END
-.stm_focus:
+    je .stm_key
+    cmp eax,0x301
+    je .stm_keyup
+    cmp eax,0x401
+    je .stm_mouse
     cmp eax,0x200
     jne .stm_no
     cmp byte ptr [rip+event+12],13
     jne .stm_no
+    mov dword ptr [rip+st_shift],0
     mov dword ptr [rip+st_armed],0
     mov dword ptr [rip+st_idx],0
+    jmp .stm_no
+.stm_mouse:
+    cmp byte ptr [rip+event+16],1
+    jne .stm_no
+    call SDL_GetModState_abi
+    mov edx,eax
+    or edx,[rip+st_shift]
+    mov edi,[rip+event+20]
+    mov esi,[rip+event+24]
+    call st_arm
+    test eax,eax
+    jz .stm_no
+    mov dword ptr [rip+menu_pressed],0
+    mov eax,1
+    END
+.stm_key:
+    mov eax,[rip+event+20]
+    cmp eax,0x400000e1
+    je .stm_lshift
+    cmp eax,0x400000e5
+    je .stm_rshift
+    movzx edx,word ptr [rip+event+24]
+    and edx,3
+    mov [rip+st_shift],edx
+    cmp byte ptr [rip+event+13],0
+    jne .stm_no
+    cmp eax,27
+    je .stm_cancel
+    mov edi,eax
+    call st_unlock
+    END
+.stm_lshift:
+    or dword ptr [rip+st_shift],1
+    jmp .stm_no
+.stm_rshift:
+    or dword ptr [rip+st_shift],2
+    jmp .stm_no
+.stm_keyup:
+    mov eax,[rip+event+20]
+    cmp eax,0x400000e1
+    jne .stm_ru
+    and dword ptr [rip+st_shift],-2
+    jmp .stm_no
+.stm_ru:
+    cmp eax,0x400000e5
+    jne .stm_no
+    and dword ptr [rip+st_shift],-3
+    jmp .stm_no
+.stm_cancel:
+    cmp dword ptr [rip+st_armed],0
+    je .stm_no
+    mov dword ptr [rip+st_armed],0
+    mov dword ptr [rip+st_idx],0
+    mov eax,1
+    END
 .stm_no:
     xor eax,eax
     END
@@ -170,8 +212,6 @@ FN st_enter
     mov [rip+st_begin],rax
     xor edi,edi
     call st_metrics
-    cmp dword ptr [rip+selftest],0
-    jne .ste_done
     call st_open
 .ste_done:
     END
@@ -505,6 +545,10 @@ FN st_open
     lea rdi,[rip+st_path]
     mov esi,1024
     lea rdx,[rip+st_pathfmt]
+    cmp dword ptr [rip+selftest],0
+    je .sto_format
+    lea rdx,[rip+st_testpathfmt]
+.sto_format:
     xor eax,eax
     call SDL_snprintf_abi
     mov [rbp-12],eax
@@ -674,42 +718,60 @@ FN st_draw
     LABEL 240,319,st_nofile,1,0xffa4c6
 .std_done:
     END
-FN st_test
-    mov dword ptr [rip+menu_started],0
-    mov dword ptr [rip+menu_active],1
-    mov edi,240
-    mov esi,190
-    xor edx,edx
-    call st_arm
-    test eax,eax
-    jnz .sttest_fail
-    mov edi,116
-    call st_unlock
-    test eax,eax
-    jnz .sttest_fail
-    mov edi,240
-    mov esi,190
-    mov edx,1
-    call st_arm
+/* Regression sends SDL events through the actual poll/dispatch path. */
+.macro ST_PUSH type,sym,mods=0
+    mov dword ptr [rip+event],\type
+    mov byte ptr [rip+event+12],1
+    mov byte ptr [rip+event+13],0
+    mov dword ptr [rip+event+20],\sym
+    mov dword ptr [rip+event+24],\mods
+    lea rdi,[rip+event]
+    call SDL_PushEvent_abi
     cmp eax,1
     jne .sttest_fail
-    mov edi,120
-    call st_unlock
+.endm
+.macro ST_CLICK type,x,y
+    mov dword ptr [rip+event],\type
+    mov dword ptr [rip+event+12],0
+    mov dword ptr [rip+event+16],1
+    mov dword ptr [rip+event+20],\x
+    mov dword ptr [rip+event+24],\y
+    lea rdi,[rip+event]
+    call SDL_PushEvent_abi
+    cmp eax,1
+    jne .sttest_fail
+.endm
+FN st_test
+    mov dword ptr [rip+menu_started],1
+    mov dword ptr [rip+menu_active],1
+    mov dword ptr [rip+running],1
+    xor edi,edi
+    call SDL_SetModState_abi
+    call input
+    mov dword ptr [rip+running],1
+    ST_CLICK 0x401,240,190
+    ST_CLICK 0x402,240,190
+    ST_PUSH 0x300,116
+    ST_PUSH 0x300,101
+    ST_PUSH 0x300,115
+    ST_PUSH 0x300,116
+    call input
     cmp dword ptr [rip+st_mode],0
     jne .sttest_fail
-    mov edi,240
-    mov esi,190
-    mov edx,2
-    call st_arm
-    mov edi,116
-    call st_unlock
-    mov edi,101
-    call st_unlock
-    mov edi,115
-    call st_unlock
-    mov edi,116
-    call st_unlock
+    ST_PUSH 0x300,0x400000e1,1
+    ST_CLICK 0x401,240,190
+    ST_CLICK 0x402,240,190
+    ST_PUSH 0x301,0x400000e1,0
+    ST_PUSH 0x300,116
+    ST_PUSH 0x300,101
+    ST_PUSH 0x300,115
+    ST_PUSH 0x300,116
+    call input
     cmp dword ptr [rip+st_mode],1
+    jne .sttest_fail
+    cmp qword ptr [rip+st_file],0
+    je .sttest_fail
+    cmp dword ptr [rip+menu_active],0
     jne .sttest_fail
     call st_fill
     cmp dword ptr [rip+st_masses],48
@@ -721,7 +783,10 @@ FN st_test
     call physics
     call st_frame_start
     call render
+    sub dword ptr [rip+st_sample],1000
     call st_frame_end
+    cmp dword ptr [rip+st_fps],0
+    je .sttest_fail
     call st_ramp
     call st_tick
     cmp dword ptr [rip+st_drops],1
@@ -740,7 +805,12 @@ FN st_test
     call st_interval
     cmp eax,16
     jne .sttest_fail
-    call st_finish
+    ST_PUSH 0x300,27
+    call input
+    cmp dword ptr [rip+st_mode],0
+    jne .sttest_fail
+    cmp qword ptr [rip+st_file],0
+    jne .sttest_fail
     mov dword ptr [rip+menu_active],0
     xor eax,eax
     END

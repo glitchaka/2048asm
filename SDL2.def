@@ -38,3 +38,5 @@ EXPORTS
     SDL_RWFromFile
     SDL_RWwrite
     SDL_RWclose
+    SDL_SetModState
+    SDL_PushEvent

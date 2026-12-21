@@ -65,6 +65,8 @@ SDLWRAP Mix_CloseAudio
 SDLWRAP Mix_Quit
 SDLWRAP SDL_SetWindowHitTest
 SDLWRAP SDL_GetModState
+SDLWRAP SDL_SetModState
+SDLWRAP SDL_PushEvent
 SDLWRAP SDL_GetPerformanceCounter
 SDLWRAP SDL_GetPerformanceFrequency
 SDLWRAP SDL_GetCPUCount

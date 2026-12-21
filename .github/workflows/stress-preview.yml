@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release-v0.9.1-stress
+  group: release-v0.9.2-stress
   cancel-in-progress: false
 jobs:
   build:
@@ -24,6 +24,8 @@ jobs:
         run: |
           make PYTHON=/usr/bin/python3
           make test
+          test -s "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv"
+          test "$(wc -l < "$HOME/.local/share/ButtClapDev/GelMerge/stress-selftest.csv")" -ge 2
       - name: Build Windows x64
         run: make windows
       - name: Package executables and SDL runtime
@@ -46,8 +48,8 @@ jobs:
           cp GelMerge.exe README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/windows/
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL/release-${SDL_VERSION}/LICENSE.txt" -o dist/windows/SDL2-LICENSE.txt
           cp gel-merge-linux README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/linux/
-          (cd dist/windows && zip -r ../gel-merge-v0.9.1-stress-windows-x64.zip ./*)
-          tar -C dist/linux -czf dist/gel-merge-v0.9.1-stress-linux-x64.tar.gz .
+          (cd dist/windows && zip -r ../gel-merge-v0.9.2-stress-windows-x64.zip ./*)
+          tar -C dist/linux -czf dist/gel-merge-v0.9.2-stress-linux-x64.tar.gz .
           file dist/windows/GelMerge.exe dist/windows/SDL2.dll dist/linux/gel-merge-linux
           (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -72,7 +74,7 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          Expand-Archive -LiteralPath 'dist/gel-merge-v0.9.1-stress-windows-x64.zip' -DestinationPath windows -Force
+          Expand-Archive -LiteralPath 'dist/gel-merge-v0.9.2-stress-windows-x64.zip' -DestinationPath windows -Force
           $exe = (Resolve-Path 'windows/GelMerge.exe').Path
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
           if (-not $process.WaitForExit(60000)) {
@@ -81,6 +83,8 @@ jobs:
           }
           $process.Refresh()
           if ($process.ExitCode -ne 0) { throw "Windows self-test failed: $($process.ExitCode)" }
+          $csv = Join-Path $env:APPDATA 'ButtClapDev/GelMerge/stress-selftest.csv'
+          if (!(Test-Path $csv) -or (Get-Content $csv).Count -lt 2) { throw 'Stress CSV not produced' }
           Write-Host 'Packaged Windows executable passed its tests.'
   publish:
     needs: [build, windows-test]
@@ -88,7 +92,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: v0.9.1-stress
+      TAG: v0.9.2-stress
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -105,4 +109,4 @@ jobs:
             echo "Release already exists; refusing to overwrite published binaries."
             exit 1
           fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Gel Merge — hidden stress preview" --prerelease --notes "Hidden Shift-click + test mode. Native assembly diagnostics; actual prefill, progressive drops, Windows CPU/RAM, frame timing and local CSV. Preview only." dist/gel-merge-v0.9.1-stress-windows-x64.zip dist/gel-merge-v0.9.1-stress-linux-x64.tar.gz dist/SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Gel Merge — hidden stress preview" --prerelease --notes "Hidden Shift-click + test mode. Native assembly diagnostics; actual prefill, progressive drops, Windows CPU/RAM, frame timing and local CSV. Preview only." dist/gel-merge-v0.9.2-stress-windows-x64.zip dist/gel-merge-v0.9.2-stress-linux-x64.tar.gz dist/SHA256SUMS.txt
