@@ -65,7 +65,7 @@ FN init_audio
     cmp r12d,5
     jl .ia_chunks
     lea rdi,[rip+music_data]
-    mov esi,MUSIC_BYTES
+    mov esi,OFFSET MUSIC_BYTES /* immediate in GAS and LLVM COFF; never dereference the length */
     call SDL_RWFromConstMem_abi
     test rax,rax
     jz .ia_done
