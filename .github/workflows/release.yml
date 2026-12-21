@@ -20,7 +20,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make libsdl2-dev clang lld zip unzip python3-pil python3-cairosvg fonts-lato
+          sudo apt-get install -y gcc g++ make libsdl2-dev clang lld zip unzip python3-pil python3-cairosvg fonts-lato
       - name: Build and test Linux
         run: |
           make PYTHON=/usr/bin/python3
@@ -44,7 +44,6 @@ jobs:
           cp jelly-merge-linux README.md NOTICE-LATO.txt dist/linux/
           (cd dist/windows && zip ../2048asm-v0.8.0-windows-x64.zip ./*)
           tar -C dist/linux -czf dist/2048asm-v0.8.0-linux-x64.tar.gz .
-          file dist/windows/JellyMerge.exe dist/windows/SDL2.dll dist/linux/jelly-merge-linux
           (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -78,7 +77,14 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: |
           $archive = 'dist/2048asm-v0.8.0-windows-x64.zip'
-          $expected = (Get-Content dist/SHA256SUMS.txt | Where-Object { $_ -match 'windows-x64.zip = (Resolve-Path 'windows/JellyMerge.exe').Path
+          $expected = (Get-Content dist/SHA256SUMS.txt | Where-Object { $_.EndsWith('windows-x64.zip') }).Split(' ')[0]
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Base archive checksum mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath windows -Force
+          Copy-Item ads-dist/* windows/ -Recurse -Force
+          Copy-Item ads/README.md windows/ADS-README.md
+          if (!(Test-Path windows/JellyAds.dll) -or !(Test-Path windows/JellyAds.ini)) { throw 'Missing ads bridge or configuration' }
+          if (!(Select-String -Path windows/JellyAds.ini -Pattern '^enabled=0$' -Quiet)) { throw 'Ads must be disabled by default' }
+          $exe = (Resolve-Path 'windows/JellyMerge.exe').Path
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
           if (-not $process.WaitForExit(60000)) {
             $process.Kill()
@@ -132,76 +138,4 @@ jobs:
             echo "Release already exists; refusing to overwrite published binaries."
             exit 1
           fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.8.0 — Persistent trajectory and optional Liftoff SDK" --notes "Trayectoria invariable al seleccionar cualquiera de las tres masas, con pruebas de origen y velocidad. SDK Liftoff/Vungle Win32 incluido, desactivado por defecto y pendiente de configuración por el editor. Se conservan el audio integrado, menú, poderes y arrastre. Windows: extraer ZIP y ejecutar JellyMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar SDL2. Pruebas automáticas en ambas plataformas." dist/2048asm-v0.8.0-windows-x64.zip dist/2048asm-v0.8.0-linux-x64.tar.gz dist/SHA256SUMS.txt
- }).Split(' ')[0]
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Base archive checksum mismatch' }
-          Expand-Archive -LiteralPath $archive -DestinationPath windows -Force
-          Copy-Item ads-dist/* windows/ -Recurse -Force
-          if (!(Test-Path windows/JellyAds.dll) -or !(Test-Path windows/JellyAds.ini)) { throw 'Missing ads bridge or configuration' }
-          if (!(Select-String -Path windows/JellyAds.ini -Pattern '^enabled=0 = (Resolve-Path 'windows/JellyMerge.exe').Path
-          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
-          if (-not $process.WaitForExit(60000)) {
-            $process.Kill()
-            throw 'Windows self-test timed out'
-          }
-          $process.Refresh()
-          if ($process.ExitCode -ne 0) { throw "Windows self-test failed: $($process.ExitCode)" }
-          Write-Host 'Packaged Windows executable passed its tests.'
-  publish:
-    needs: [build, windows-test]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      TAG: v0.8.0
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-binaries
-          path: dist
-      - name: Verify checksums and publish GitHub Release
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite published binaries."
-            exit 1
-          fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.8.0 — Embedded audio, start menu and drag fixes" --notes "Cinco efectos de sonido integrados en el ejecutable, menú Start/Continue/Exit, arrastre corregido y poderes activados mediante botones gráficos. Windows: extraer ZIP y ejecutar JellyMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar SDL2. Pruebas automáticas en ambas plataformas." dist/2048asm-v0.8.0-windows-x64.zip dist/2048asm-v0.8.0-linux-x64.tar.gz dist/SHA256SUMS.txt
- -Quiet)) { throw 'Ads must be disabled by default' }
-          $exe = (Resolve-Path 'windows/JellyMerge.exe').Path
-          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
-          if (-not $process.WaitForExit(60000)) {
-            $process.Kill()
-            throw 'Windows self-test timed out'
-          }
-          $process.Refresh()
-          if ($process.ExitCode -ne 0) { throw "Windows self-test failed: $($process.ExitCode)" }
-          Write-Host 'Packaged Windows executable passed its tests.'
-  publish:
-    needs: [build, windows-test]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      TAG: v0.8.0
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-binaries
-          path: dist
-      - name: Verify checksums and publish GitHub Release
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite published binaries."
-            exit 1
-          fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.8.0 — Embedded audio, start menu and drag fixes" --notes "Cinco efectos de sonido integrados en el ejecutable, menú Start/Continue/Exit, arrastre corregido y poderes activados mediante botones gráficos. Windows: extraer ZIP y ejecutar JellyMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar SDL2. Pruebas automáticas en ambas plataformas." dist/2048asm-v0.8.0-windows-x64.zip dist/2048asm-v0.8.0-linux-x64.tar.gz dist/SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "2048asm v0.8.0 — Persistent trajectory and optional Liftoff SDK" --notes "Trayectoria invariable al seleccionar cualquiera de las tres masas. SDK Liftoff/Vungle Win32 incluido y desactivado hasta su configuración por el editor. Se conservan los sonidos, menú y poderes. Windows: extraer ZIP y ejecutar JellyMerge.exe. Linux: extraer tar.gz e instalar SDL2. Pruebas automatizadas en ambas plataformas." dist/2048asm-v0.8.0-windows-x64.zip dist/2048asm-v0.8.0-linux-x64.tar.gz dist/SHA256SUMS.txt
