@@ -2,7 +2,6 @@ name: Stress diagnostic preview
 on:
   push:
     branches: ['diagnostics/stress-mode']
-      - 'audio.inc'
   workflow_dispatch:
 permissions:
   contents: read
