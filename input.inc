@@ -11,22 +11,18 @@ drag_distance:
 /* hit_queue(x,y) -> slot index or -1; visible organic shape bounds. */
 hit_queue:
     sub esi,189
-    cmp esi,-22
+    cmp esi,-32
     jl .hq_miss
-    cmp esi,22
+    cmp esi,32
     jg .hq_miss
     xor r8d,r8d
     lea r9,[rip+qpos]
-    lea r10,[rip+queue]
-    lea r11,[rip+radii]
+    lea r10,[rip+qwidth]
+    lea r11,[rip+qheight]
 .hq_loop:
-    mov eax,[r10+r8*4]
-    cvtss2si ecx,[r11+rax*4]
-    cmp ecx,43
-    jle .hq_size
-    mov ecx,43
-.hq_size:
-    add ecx,10
+    cmp r8d,[rip+qcount]
+    jae .hq_miss
+    mov ecx,[r10+r8*4]
     mov eax,edi
     sub eax,[r9+r8*4]
     cvtsi2ss xmm0,eax
@@ -34,16 +30,14 @@ hit_queue:
     divss xmm0,xmm1
     mulss xmm0,xmm0
     cvtsi2ss xmm1,esi
-    mov eax,22
-    cvtsi2ss xmm2,eax
+    cvtsi2ss xmm2,dword ptr [r11+r8*4]
     divss xmm1,xmm2
     mulss xmm1,xmm1
     addss xmm0,xmm1
     comiss xmm0,[rip+fone]
     jbe .hq_hit
     inc r8d
-    cmp r8d,3
-    jl .hq_loop
+    jmp .hq_loop
 .hq_miss:
     mov eax,-1
     ret
@@ -135,8 +129,8 @@ FN handle_event
 .in_select:
     mov eax,[rip+event+20]
     sub eax,49
-    cmp eax,2
-    ja input_again
+    cmp eax,[rip+qcount]
+    jae input_again
     /* Selection changes the queued value only; launcher origin and aim are independent. */
     mov [rip+selected],eax
     mov dword ptr [rip+key_aim],1
@@ -168,7 +162,7 @@ FN handle_event
     mov esi,[rip+event+24]
     sub esi,[rip+drag_start_y]
     mov eax,edi
-    add eax,[rip+aim]
+    add eax,[rip+drag_origin]
     mov [rip+shot_x],eax
     lea eax,[rsi+189]
     mov [rip+shot_y],eax
@@ -212,6 +206,8 @@ FN handle_event
     cmp dword ptr [rip+event+24],684
     jg input_again
     mov eax,[rip+selected]
+    cmp dword ptr [rip+qcount],0
+    je input_again
 .in_pick:
     /* Selection changes the queued value only; launcher origin and aim are independent. */
     mov [rip+selected],eax
@@ -228,7 +224,8 @@ FN handle_event
     mov [rip+drag_start],eax
     mov eax,[rip+event+24]
     mov [rip+drag_start_y],eax
-    mov eax,[rip+aim]
+    call reserve_origin
+    mov [rip+drag_origin],eax
     mov [rip+shot_x],eax
     mov dword ptr [rip+shot_y],189
     mov edi,1
@@ -269,6 +266,8 @@ FN handle_event
     mov dword ptr [rip+key_aim],1
     call shot_vector
     call cancel_drag
+    mov eax,[rip+drag_origin]
+    mov [rip+launch_origin],eax
     call drop
     jmp input_again
 .in_drop:

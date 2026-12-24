@@ -206,24 +206,28 @@ FN draw_shot_guide
     call ellipse
     mov edi,[rip+key_dx]
     mov esi,[rip+key_dy]
+    mov eax,[rip+aim]
+    mov [rbp-24],eax
     jmp .dg_vector
 .dg_mouse:
     cmp dword ptr [rip+mouse_moved],0
     je .dg_idle
     mov edi,[rip+shot_x]
-    sub edi,[rip+aim]
+    sub edi,[rip+drag_origin]
     mov esi,[rip+shot_y]
     sub esi,189
     call drag_distance
     cmp eax,100
     jl .dg_idle
     mov edi,[rip+shot_x]
-    sub edi,[rip+aim]
+    sub edi,[rip+drag_origin]
     mov esi,[rip+shot_y]
     sub esi,189
+    mov eax,[rip+drag_origin]
+    mov [rbp-24],eax
  .dg_vector:
     call shot_vector
-    cvtsi2ss xmm0,dword ptr [rip+aim]
+    cvtsi2ss xmm0,dword ptr [rbp-24]
     movss [rbp-4],xmm0
     movss xmm0,[rip+pspawn]
     movss [rbp-8],xmm0

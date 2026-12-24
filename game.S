@@ -105,16 +105,15 @@ shot_default: .float 3.0
 .align 4
 radii: .float 0,22,25,28,32,36,41,46,52,59,65,71,77,83,89,95
 colors: .long 0,0xf8c7de,0xfac486,0xe778b5,0xffeacb,0xb66ddd,0xff789e,0xe8a4f4,0xffd877,0x96ddec,0x90d4a0,0x63c6ad,0xff91a1,0x94dafa,0xc1a9f4,0xfaf1ca
-qpos: .long 125,240,355
 window_name: .asciz "Gel Merge | x86-64 ASM"
 str_title: .asciz "GEL MERGE"
 str_arrow: .asciz "TO"
 str_score: .asciz "SCORE"
 str_best: .asciz "BEST"
-str_next: .asciz "CHOOSE 1 2 3"
+str_next: .asciz "CHOOSE 1 2 3 4"
 str_help: .asciz "DRAG A GEL TO THROW"
 str_keyaim: .asciz "ARROWS AIM   SPACE THROW"
-str_keys: .asciz "1 2 3 SELECT   R RESTART"
+str_keys: .asciz "1 2 3 4 SELECT   R RESTART"
 str_over: .asciz "GAME OVER"
 str_restart: .asciz "PRESS R TO RESTART"
 str_goal: .asciz "GOAL"
@@ -128,7 +127,7 @@ best: .long 0
 .bss
 .align 16
 bodies: .zero N*SZ
-queue: .zero 12
+queue: .zero 16
 selected: .zero 4
 aim: .zero 4
 score: .zero 4
@@ -232,14 +231,17 @@ FN reset_game
     mov dword ptr [rip+queue],1
     mov dword ptr [rip+queue+4],1
     mov dword ptr [rip+queue+8],2
+    call reserve_reset
     END
-/* spawn selected jelly, replace queue slot. */
+/* Spawn selected gel, then compact the reserve; refill is asynchronous in game ticks. */
 FN drop
     sub rsp,16
     cmp dword ptr [rip+over],0
     jne .drop_end
     cmp dword ptr [rip+cooldown],0
     jne .drop_end
+    cmp dword ptr [rip+qcount],0
+    je .drop_end
     lea rax,[rip+bodies]
     mov ecx,N
 .drop_find:
@@ -258,7 +260,12 @@ FN drop
     lea rcx,[rip+radii]
     movss xmm0,[rcx+rdx*4]
     movss [rax+RAD],xmm0
-    cvtsi2ss xmm1,dword ptr [rip+aim]
+    mov ecx,[rip+launch_origin]
+    test ecx,ecx
+    jnz .drop_origin
+    mov ecx,[rip+aim]
+.drop_origin:
+    cvtsi2ss xmm1,ecx
     movss xmm2,[rip+fleft]
     addss xmm2,xmm0
     maxss xmm1,xmm2
@@ -282,12 +289,10 @@ FN drop
     mov dword ptr [rip+launch_vy],0
     mov edi,3
     call play_sound
-    call next_level
-    mov ecx,[rip+selected]
-    lea rdx,[rip+queue]
-    mov [rdx+rcx*4],eax
+    call reserve_remove
     mov dword ptr [rip+cooldown],17
 .drop_end:
+    mov dword ptr [rip+launch_origin],0
     END
 /* Drawing helpers: all coordinates in the 480x760 logical canvas. */
 FN color
@@ -461,67 +466,7 @@ FN render
 .re_guide:
     call draw_shot_guide
 .re_queue:
-    mov r12d,0
-.re_qloop:
-    lea rax,[rip+qpos]
-    mov r13d,[rax+r12*4]
-    lea rax,[rip+queue]
-    mov r14d,[rax+r12*4]
-    lea rax,[rip+radii]
-    cvtss2si r15d,[rax+r14*4]
-    cmp r15d,43
-    jle .re_qsize
-    mov r15d,43
-.re_qsize:
-    add r15d,10
-    cmp r12d,[rip+selected]
-    jne .re_qfill
-    /* Selection persists after a click: bright continuous outline. */
-    mov edi,r13d
-    mov esi,189
-    lea edx,[r15+5]
-    mov ecx,19
-    mov r8d,0xffe5ef
-    mov eax,r14d
-    xor edx,edx
-    mov ecx,3
-    div ecx
-    mov r9d,edx
-    lea edx,[r15+5]
-    mov ecx,26
-    call organic
-    mov edi,r13d
-    mov esi,189
-    lea edx,[r15+3]
-    mov ecx,17
-    mov r8d,0x382039
-    mov eax,r14d
-    xor edx,edx
-    mov ecx,3
-    div ecx
-    mov r9d,edx
-    lea edx,[r15+3]
-    mov ecx,24
-    call organic
-.re_qfill:
-    mov edi,r13d
-    mov esi,189
-    mov edx,r15d
-    mov ecx,22
-    mov r8d,r14d
-    call jelly
-    cmp r12d,[rip+selected]
-    jne .re_qnext
-    mov edi,r13d
-    mov esi,218
-    lea rdx,[rip+selected_text]
-    mov ecx,1
-    mov r8d,0xffe5ef
-    call center_text
-.re_qnext:
-    inc r12d
-    cmp r12d,3
-    jl .re_qloop
+    call reserve_draw
     cmp dword ptr [rip+power_mode],0
     je .re_normalhelp
     call draw_power_hint
@@ -710,6 +655,10 @@ FN main
     mov [rbp-24],eax
     test eax,eax
     jnz .ma_cleanup
+    call test_reserve
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
     call reset_game
     call drop
     call physics
@@ -770,6 +719,7 @@ FN main
     pop rdi
     END
 #include "fluid.inc"
+#include "reserve.inc"
 #include "power.inc"
 #include "audio.inc"
 #include "menu.inc"

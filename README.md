@@ -2,6 +2,13 @@
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo.
 
+## v0.10.0 — Reserva dinámica de geles
+
+- Reserva horizontal independiente del recipiente: centros con inercia, presión de contacto, anchura/altura variables y contorno por campo escalar. Modelo reducido de cuerpos blandos, no un segundo solver completo de partículas.
+- Al lanzar se elimina la masa elegida, las demás conservan su posición y velocidad, y el reemplazo entra por un extremo tras una demora. Capacidad variable de hasta cuatro si hay espacio. REROLL afecta todas las masas disponibles.
+- Las zonas táctiles/clic siguen el contorno en movimiento. El arrastre lanza desde la posición de la masa; las teclas 1–4 conservan la trayectoria común independiente de la selección.
+- Pruebas deterministas de entrada, redistribución, presión, selección y capacidad.
+
 ## v0.9.0 — Gel Merge y música
 
 - Gel Merge es el nombre visible del juego; el repositorio se mantiene como 2048asm.

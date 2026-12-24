@@ -709,6 +709,7 @@ FN physics
     push r15
     cmp dword ptr [rip+over],0
     jne .fp_done
+    call reserve_tick
     cmp dword ptr [rip+power_group],-1
     jne .fp_done
     cmp dword ptr [rip+cooldown],0
@@ -828,18 +829,35 @@ FN draw_fluid
     sub rsp,88
     mov r12d,edi
     imul eax,edi,SZ
+    cmp edi,N
+    jae .df_reserve
     lea r13,[rip+bodies]
     add r13,rax
     lea rdi,[rip+field]
     xor eax,eax
     mov ecx,FW*FH/4
     rep stosq
+    jmp .df_init
+.df_reserve:
+    sub eax,N*SZ
+    lea r13,[rip+reserve_bodies]
+    add r13,rax
+    /* Only the reserve band needs clearing: its kernels never reach other rows. */
+    lea rdi,[rip+field+FW*280*2]
+    xor eax,eax
+    mov ecx,FW*200/4
+    rep stosq
+.df_init:
     mov dword ptr [rbp-44],FW
     mov dword ptr [rbp-48],FH
     mov dword ptr [rbp-52],0
     mov dword ptr [rbp-56],0
     lea r14,[rip+particles]
     mov r15d,[rip+pcount]
+    cmp r12d,N
+    jb .df_particle
+    lea r14,[rip+reserve_particles]
+    mov r15d,[rip+reserve_pcount]
 .df_particle:
     test r15d,r15d
     jz .df_raster

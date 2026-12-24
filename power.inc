@@ -81,6 +81,8 @@ FN power_activate
     call play_sound
     cmp r12d,1
     jne .pa_arm
+    cmp dword ptr [rip+qcount],0
+    je .pa_done
     xor r13d,r13d
 .pa_reroll:
     call next_level
@@ -97,8 +99,9 @@ FN power_activate
 .pa_store:
     mov [rdx+r13*4],eax
     inc r13d
-    cmp r13d,3
+    cmp r13d,[rip+qcount]
     jb .pa_reroll
+    call reserve_measure
     mov dword ptr [rip+power_charges],0
     jmp .pa_done
 .pa_arm:

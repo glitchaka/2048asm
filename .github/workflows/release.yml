@@ -1,4 +1,4 @@
-name: Release v0.9.0
+name: Release v0.10.0
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release-v0.9.0
+  group: release-v0.10.0
   cancel-in-progress: false
 jobs:
   build:
@@ -49,8 +49,8 @@ jobs:
           cp GelMerge.exe README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/windows/
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL/release-${SDL_VERSION}/LICENSE.txt" -o dist/windows/SDL2-LICENSE.txt
           cp gel-merge-linux README.md NOTICE-LATO.txt MUSIC-CREDITS.md dist/linux/
-          (cd dist/windows && zip -r ../gel-merge-v0.9.0-windows-x64.zip ./*)
-          tar -C dist/linux -czf dist/gel-merge-v0.9.0-linux-x64.tar.gz .
+          (cd dist/windows && zip -r ../gel-merge-v0.10.0-windows-x64.zip ./*)
+          tar -C dist/linux -czf dist/gel-merge-v0.10.0-linux-x64.tar.gz .
           file dist/windows/GelMerge.exe dist/windows/SDL2.dll dist/linux/gel-merge-linux
           (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -75,7 +75,7 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          Expand-Archive -LiteralPath 'dist/gel-merge-v0.9.0-windows-x64.zip' -DestinationPath windows -Force
+          Expand-Archive -LiteralPath 'dist/gel-merge-v0.10.0-windows-x64.zip' -DestinationPath windows -Force
           $exe = (Resolve-Path 'windows/GelMerge.exe').Path
           $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--self-test' -PassThru
           if (-not $process.WaitForExit(60000)) {
@@ -91,7 +91,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: v0.9.0
+      TAG: v0.10.0
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -108,4 +108,4 @@ jobs:
             echo "Release already exists; refusing to overwrite published binaries."
             exit 1
           fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Gel Merge v0.9.0 — Music preview" --prerelease --notes "Nuevo nombre Gel Merge. Música de fondo incrustada en bucle (avance de 187,44 s; pista completa pendiente de transferencia), mezcla simultánea con efectos, sin publicidad. No es la edición comercial definitiva; licencia de música pendiente de comprobación. Windows: extraer ZIP y ejecutar GelMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar SDL2. Pruebas automáticas en ambas plataformas." dist/gel-merge-v0.9.0-windows-x64.zip dist/gel-merge-v0.9.0-linux-x64.tar.gz dist/SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Gel Merge v0.10.0 — Dynamic gel reserve" --prerelease --notes "Reserva dinámica de hasta cuatro geles, reposición por los bordes, movimiento, presión de contacto y deformación. Selección móvil y lanzamiento desde el gel arrastrado; trayectoria de teclado independiente. Conserva menú, poderes, música y efectos; sin anuncios en escritorio. Preview; pendiente validar la apariencia contra la referencia. Windows: extraer ZIP y ejecutar GelMerge.exe con SDL2.dll incluida. Linux: extraer tar.gz e instalar SDL2. Pruebas automáticas en ambas plataformas." dist/gel-merge-v0.10.0-windows-x64.zip dist/gel-merge-v0.10.0-linux-x64.tar.gz dist/SHA256SUMS.txt
