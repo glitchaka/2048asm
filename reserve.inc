@@ -598,6 +598,7 @@ FN reserve_handoff
     push r12
     push r13
     push r14
+    sub rsp,8
     mov r12d,edi
     mov edi,[rip+selected]
     call reserve_sample
@@ -635,12 +636,14 @@ FN reserve_handoff
 .rh_fail:
     mov eax,1
 .rh_end:
+    add rsp,8
     pop r14
     pop r13
     pop r12
     END
 FN reserve_draw
     push r12
+    sub rsp,8
     xor r12d,r12d
 .rd_loop:
     cmp r12d,[rip+qcount]
@@ -666,6 +669,7 @@ FN reserve_draw
     inc r12d
     jmp .rd_loop
 .rd_done:
+    add rsp,8
     pop r12
     END
 /* Deterministic test: removal preserves neighbors, delayed left/right entry,

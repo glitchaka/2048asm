@@ -26,7 +26,7 @@ jobs:
       - name: Build and test Linux
         run: |
           make PYTHON=/usr/bin/python3
-          make test
+          make test || { SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy gdb -batch -ex run -ex bt -ex 'info registers' -ex 'x/i $pc' --args ./gel-merge-linux --self-test; exit 1; }
       - name: Build Windows x64
         run: make windows
       - name: Package executables and SDL runtime
