@@ -211,7 +211,7 @@ FN draw_shot_guide
     jmp .dg_vector
 .dg_mouse:
     cmp dword ptr [rip+mouse_moved],0
-    je .dg_idle
+    je .dg_done
     mov edi,[rip+shot_x]
     sub edi,[rip+drag_origin]
     mov esi,[rip+shot_y]
@@ -235,6 +235,24 @@ FN draw_shot_guide
     movss [rbp-12],xmm0
     movss xmm0,[rip+launch_vy]
     movss [rbp-16],xmm0
+    cmp dword ptr [rip+mouse_down],0
+    je .dg_release
+    mov edi,[rip+selected]
+    call reserve_sample
+    mov eax,[rip+selected]
+    shl eax,5
+    lea rdx,[rip+reserve_bodies]
+    movss xmm0,[rdx+rax+X]
+    movss [rbp-4],xmm0
+    movss xmm0,[rdx+rax+Y]
+    movss [rbp-8],xmm0
+    movss xmm0,[rbp-12]
+    mulss xmm0,[rip+grab_speed]
+    movss [rbp-12],xmm0
+    movss xmm0,[rbp-16]
+    mulss xmm0,[rip+grab_speed]
+    movss [rbp-16],xmm0
+.dg_release:
     mov dword ptr [rip+launch_vx],0
     mov dword ptr [rip+launch_vy],0
     mov dword ptr [rbp-20],0

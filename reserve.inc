@@ -320,26 +320,44 @@ FN reserve_tick
     subss xmm1,xmm0
     comiss xmm1,[rip+fzero]
     jbe .rt_next
-    /* Equal and opposite pressure impulse. */
+    /* Width scales with volume: use the uncompressed level sizes as mass
+     * weights. An incoming small gel cannot kick a large gel equally far. */
+    lea rax,[rip+queue]
+    mov edx,[rax+rcx*4]
+    mov eax,[rax+rcx*4+4]
+    lea r9,[rip+qbase]
+    cvtsi2ss xmm3,dword ptr [r9+rax*4]
+    cvtsi2ss xmm4,dword ptr [r9+rdx*4]
+    addss xmm4,xmm3
+    divss xmm3,xmm4
+    movss xmm4,[rip+fone]
+    subss xmm4,xmm3
     movaps xmm2,xmm1
     mulss xmm2,[rip+qcontact]
-    movss xmm0,[r14+rcx*4]
-    subss xmm0,xmm2
-    movss [r14+rcx*4],xmm0
-    movss xmm0,[r14+rcx*4+4]
-    addss xmm0,xmm2
-    movss [r14+rcx*4+4],xmm0
-    /* Correct center overlap and squeeze both bodies, bounded to avoid
-     * disappearing shapes. The vertical extent grows to conserve area. */
+    addss xmm2,xmm2
+    movaps xmm0,xmm2
+    mulss xmm0,xmm3
+    movss xmm5,[r14+rcx*4]
+    subss xmm5,xmm0
+    movss [r14+rcx*4],xmm5
+    mulss xmm2,xmm4
+    movss xmm5,[r14+rcx*4+4]
+    addss xmm5,xmm2
+    movss [r14+rcx*4+4],xmm5
+    /* Mass-weighted positional correction, not a second launch impulse. */
+    movaps xmm0,xmm1
+    mulss xmm0,xmm3
+    movss xmm2,[r13+rcx*4]
+    subss xmm2,xmm0
+    maxss xmm2,[rip+fleft]
+    movss [r13+rcx*4],xmm2
+    movaps xmm0,xmm1
+    mulss xmm0,xmm4
+    movss xmm2,[r13+rcx*4+4]
+    addss xmm2,xmm0
+    minss xmm2,[rip+fright]
+    movss [r13+rcx*4+4],xmm2
     mulss xmm1,[rip+fhalf]
-    movss xmm0,[r13+rcx*4]
-    subss xmm0,xmm1
-    maxss xmm0,[rip+fleft]
-    movss [r13+rcx*4],xmm0
-    movss xmm0,[r13+rcx*4+4]
-    addss xmm0,xmm1
-    minss xmm0,[rip+fright]
-    movss [r13+rcx*4+4],xmm0
     cvtss2si eax,xmm1
     sar eax,1
     cmp eax,12
@@ -366,9 +384,23 @@ FN reserve_tick
     jge .rt_hcap
     mov dword ptr [r15+rcx*4],18
 .rt_hcap:
-    cmp dword ptr [r8+rcx*4],32
-    jle .rt_posnext
-    mov dword ptr [r8+rcx*4],32
+    /* Preserve the nominal cross-sectional area under contact strain. */
+    lea rax,[rip+queue]
+    mov eax,[rax+rcx*4]
+    lea r9,[rip+qbase]
+    mov eax,[r9+rax*4]
+    imul eax,20
+    mov r10d,ecx
+    xor edx,edx
+    mov ecx,[r15+r10*4]
+    div ecx
+    mov ecx,r10d
+    cmp eax,40
+    jle .rt_area
+    mov eax,40
+.rt_area:
+    mov [r8+rcx*4],eax
+    lea rdx,[rip+qpos]
 .rt_posnext:
     inc ecx
     cmp ecx,r12d
@@ -396,108 +428,235 @@ reserve_origin:
     cmp eax,edx
     cmovg eax,edx
     ret
-/* Sample a deforming gel into its own particle field. The band is confined
- * horizontally. Its shape follows effective width/height and contact pressure.
- * This is a reduced-order soft body, not a second full jar simulation. */
-FN reserve_draw
+/* The feeder and the handoff share the same liquid samples. A held gel
+ * stretches along the pull, contracts across it and moves with the grab.
+ * The sample is deterministic while the feeder is held. */
+.section .rodata
+.balign 4
+grab_max: .float 100
+grab_pull: .float .30
+grab_strain: .float .008
+grab_speed: .float .60
+.text
+/* edi = reserve group; produce its current contour and centroid. */
+FN reserve_sample
+    push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp,32
+    sub rsp,56
+    mov r12d,edi
+    lea rax,[rip+queue]
+    mov eax,[rax+r12*4]
+    mov [rbp-44],eax
+    lea rdx,[rip+radii]
+    cvttss2si r14d,[rdx+rax*4]
+    sub r14d,3
+    mov eax,r14d
+    imul eax,eax
+    mov [rbp-48],eax
+    lea rax,[rip+qpos]
+    cvtsi2ss xmm0,dword ptr [rax+r12*4]
+    movss [rbp-52],xmm0
+    movss xmm0,[rip+qcentery]
+    movss [rbp-56],xmm0
+    lea rax,[rip+qwidth]
+    mov eax,[rax+r12*4]
+    sub eax,10
+    cvtsi2ss xmm0,eax
+    cvtsi2ss xmm1,r14d
+    divss xmm0,xmm1
+    movss [rbp-60],xmm0
+    lea rax,[rip+qheight]
+    mov eax,[rax+r12*4]
+    sub eax,10
+    cvtsi2ss xmm0,eax
+    divss xmm0,xmm1
+    movss [rbp-64],xmm0
+    mov dword ptr [rbp-68],0
+    mov dword ptr [rbp-72],0
+    movss xmm0,[rip+fone]
+    movss [rbp-76],xmm0
+    mov dword ptr [rbp-80],0
+    mov dword ptr [rbp-84],0
+    cmp r12d,[rip+selected]
+    jne .rs_center
+    cmp dword ptr [rip+mouse_down],0
+    je .rs_center
+    cmp dword ptr [rip+mouse_moved],0
+    je .rs_center
+    mov eax,[rip+shot_x]
+    sub eax,[rip+drag_origin]
+    cvtsi2ss xmm0,eax
+    mov eax,[rip+shot_y]
+    sub eax,189
+    cvtsi2ss xmm1,eax
+    movaps xmm2,xmm0
+    mulss xmm2,xmm0
+    movaps xmm3,xmm1
+    mulss xmm3,xmm1
+    addss xmm2,xmm3
+    maxss xmm2,[rip+fone]
+    sqrtss xmm2,xmm2
+    divss xmm0,xmm2
+    divss xmm1,xmm2
+    movss [rbp-68],xmm0
+    movss [rbp-72],xmm1
+    minss xmm2,[rip+grab_max]
+    movaps xmm3,xmm2
+    mulss xmm3,[rip+grab_strain]
+    addss xmm3,[rip+fone]
+    movss xmm4,[rip+fone]
+    divss xmm4,xmm3
+    movss [rbp-76],xmm4
+    subss xmm3,xmm4
+    movss [rbp-80],xmm3
+    mulss xmm2,[rip+grab_pull]
+    movss [rbp-84],xmm2
+.rs_center:
+    lea r13,[rip+reserve_bodies]
+    mov eax,r12d
+    shl eax,5
+    add r13,rax
+    mov eax,[rbp-44]
+    mov [r13+LV],eax
+    movss xmm0,[rbp-68]
+    mulss xmm0,[rbp-84]
+    addss xmm0,[rbp-52]
+    movss [r13+X],xmm0
+    movss xmm0,[rbp-72]
+    mulss xmm0,[rbp-84]
+    addss xmm0,[rbp-56]
+    movss [r13+Y],xmm0
+    mov dword ptr [rip+reserve_pcount],0
+    mov r15d,r14d
+    and r15d,-8
+    neg r15d
+.rs_y:
+    mov ebx,r14d
+    and ebx,-8
+    neg ebx
+.rs_x:
+    mov eax,ebx
+    imul eax,eax
+    mov edx,r15d
+    imul edx,edx
+    add eax,edx
+    cmp eax,[rbp-48]
+    ja .rs_next
+    cmp dword ptr [rip+reserve_pcount],256
+    jae .rs_done
+    cvtsi2ss xmm0,ebx
+    mulss xmm0,[rbp-60]
+    cvtsi2ss xmm1,r15d
+    mulss xmm1,[rbp-64]
+    /* Area-preserving directional stretch of the particle cloud. */
+    movaps xmm2,xmm0
+    mulss xmm2,[rbp-68]
+    movaps xmm3,xmm1
+    mulss xmm3,[rbp-72]
+    addss xmm2,xmm3
+    mulss xmm2,[rbp-80]
+    mulss xmm0,[rbp-76]
+    mulss xmm1,[rbp-76]
+    movaps xmm3,xmm2
+    mulss xmm3,[rbp-68]
+    addss xmm0,xmm3
+    mulss xmm2,[rbp-72]
+    addss xmm1,xmm2
+    addss xmm0,[r13+X]
+    addss xmm1,[r13+Y]
+    mov eax,[rip+reserve_pcount]
+    shl eax,5
+    lea rdi,[rip+reserve_particles]
+    add rdi,rax
+    movss [rdi+X],xmm0
+    movss [rdi+Y],xmm1
+    call particle_clamp
+    lea eax,[r12+N]
+    mov [rdi+PG],eax
+    inc dword ptr [rip+reserve_pcount]
+.rs_next:
+    add ebx,8
+    cmp ebx,r14d
+    jle .rs_x
+    add r15d,8
+    cmp r15d,r14d
+    jle .rs_y
+.rs_done:
+    add rsp,56
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    END
+/* edi = destination group. Copy the exact visible sample at release.
+ * The feeder slot is removed by drop only after this succeeds. */
+FN reserve_handoff
+    push r12
+    push r13
+    push r14
+    mov r12d,edi
+    mov edi,[rip+selected]
+    call reserve_sample
+    mov r13d,[rip+reserve_pcount]
+    mov eax,[rip+pcount]
+    add eax,r13d
+    cmp eax,PMAX
+    ja .rh_fail
+    test r13d,r13d
+    jz .rh_fail
+    lea rsi,[rip+reserve_particles]
+    lea rdi,[rip+particles]
+    mov eax,[rip+pcount]
+    shl eax,5
+    add rdi,rax
+    movss xmm4,[rip+launch_vx]
+    mulss xmm4,[rip+grab_speed]
+    movss xmm5,[rip+launch_vy]
+    mulss xmm5,[rip+grab_speed]
+    mov r14d,r13d
+.rh_copy:
+    mov rax,[rsi+X]
+    mov [rdi+X],rax
+    mov [rdi+16],rax
+    movss [rdi+VX],xmm4
+    movss [rdi+VY],xmm5
+    mov [rdi+PG],r12d
+    add rsi,PS
+    add rdi,PS
+    dec r14d
+    jnz .rh_copy
+    add [rip+pcount],r13d
+    xor eax,eax
+    jmp .rh_end
+.rh_fail:
+    mov eax,1
+.rh_end:
+    pop r14
+    pop r13
+    pop r12
+    END
+FN reserve_draw
+    push r12
     xor r12d,r12d
 .rd_loop:
     cmp r12d,[rip+qcount]
     jae .rd_done
-    lea rax,[rip+queue]
-    mov r13d,[rax+r12*4]
-    lea rax,[rip+qpos]
-    mov r14d,[rax+r12*4]
-    lea rax,[rip+qwidth]
-    mov r15d,[rax+r12*4]
-    lea rax,[rip+qheight]
-    mov eax,[rax+r12*4]
-    mov [rbp-36],eax
-    lea rax,[rip+reserve_bodies]
-    mov ecx,r12d
-    shl ecx,5
-    add rax,rcx
-    cvtsi2ss xmm0,r14d
-    movss [rax+X],xmm0
-    movss xmm0,[rip+qcentery]
-    movss [rax+Y],xmm0
-    mov [rax+LV],r13d
-    mov dword ptr [rip+reserve_pcount],0
-    /* Three rows: a flatter central core, shorter upper/lower rows.
-     * Contact stretching shifts the outer rows and changes the field outline. */
-    mov eax,[rbp-36]
-    sub eax,10
-    cmp eax,5
-    jge .rd_rows
-    mov eax,5
-.rd_rows:
-    mov [rbp-40],eax
-    neg eax
-    mov [rbp-44],eax
-.rd_row:
-    mov eax,r15d
-    sub eax,10
-    cmp dword ptr [rbp-44],0
-    je .rd_range
-    sub eax,8
-.rd_range:
-    cmp eax,4
-    jge .rd_extent
-    mov eax,4
-.rd_extent:
-    mov [rbp-48],eax
-    neg eax
-    mov [rbp-52],eax
-.rd_sample:
-    mov eax,[rip+reserve_pcount]
-    shl eax,5
-    lea rdx,[rip+reserve_particles]
-    add rdx,rax
-    mov eax,r14d
-    add eax,[rbp-52]
-    /* Asymmetric edge deformation follows velocity, rather than fixed oval. */
-    lea rax,[rip+qvelocity]
-    cvtss2si eax,[rax+r12*4]
-    sar eax,1
-    cmp dword ptr [rbp-44],0
-    jl .rd_topshear
-    neg eax
-.rd_topshear:
-    add eax,r14d
-    add eax,[rbp-52]
-    cmp eax,45
-    jl .rd_nextsample
-    cmp eax,435
-    jg .rd_nextsample
-    cvtsi2ss xmm0,eax
-    movss [rdx+X],xmm0
-    mov eax,[rbp-44]
-    add eax,189
-    cvtsi2ss xmm0,eax
-    movss [rdx+Y],xmm0
-    lea eax,[r12+N]
-    mov [rdx+PG],eax
-    inc dword ptr [rip+reserve_pcount]
-.rd_nextsample:
-    add dword ptr [rbp-52],8
-    mov eax,[rbp-52]
-    cmp eax,[rbp-48]
-    jle .rd_sample
-    mov eax,[rbp-40]
-    add [rbp-44],eax
-    cmp [rbp-44],eax
-    jle .rd_row
+    mov edi,r12d
+    call reserve_sample
     lea edi,[r12+N]
     call draw_fluid
     cmp r12d,[rip+selected]
     jne .rd_next
-    mov edi,r14d
-    mov esi,[rbp-36]
+    cmp dword ptr [rip+mouse_down],0
+    jne .rd_next
+    lea rax,[rip+qpos]
+    mov edi,[rax+r12*4]
+    lea rax,[rip+qheight]
+    mov esi,[rax+r12*4]
     add esi,193
     lea rdx,[rip+selected_text]
     mov ecx,1
@@ -507,10 +666,6 @@ FN reserve_draw
     inc r12d
     jmp .rd_loop
 .rd_done:
-    add rsp,32
-    pop r15
-    pop r14
-    pop r13
     pop r12
     END
 /* Deterministic test: removal preserves neighbors, delayed left/right entry,
@@ -582,4 +737,46 @@ FN test_reserve
 .tr_done:
     pop r13
     pop r12
+    END
+
+/* Verify release coordinates before any new physics step, so a discontinuity
+ * cannot be concealed by later simulation or by rendering. */
+FN test_handoff
+    sub rsp,16
+    call reset_game
+    mov dword ptr [rip+selected],0
+    mov dword ptr [rip+mouse_down],1
+    mov dword ptr [rip+mouse_moved],1
+    mov dword ptr [rip+drag_origin],125
+    mov dword ptr [rip+shot_x],145
+    mov dword ptr [rip+shot_y],289
+    xor edi,edi
+    call reserve_sample
+    mov eax,[rip+reserve_particles+X]
+    mov [rbp-4],eax
+    mov eax,[rip+reserve_particles+Y]
+    mov [rbp-8],eax
+    mov eax,[rip+reserve_pcount]
+    mov [rbp-12],eax
+    mov edi,20
+    mov esi,100
+    call shot_vector
+    mov dword ptr [rip+launch_origin],125
+    call drop
+    mov eax,[rbp-4]
+    cmp [rip+particles+X],eax
+    jne .th_fail
+    mov eax,[rbp-8]
+    cmp [rip+particles+Y],eax
+    jne .th_fail
+    mov eax,[rbp-12]
+    cmp [rip+pcount],eax
+    jne .th_fail
+    cmp dword ptr [rip+qcount],2
+    jne .th_fail
+    call reset_game
+    xor eax,eax
+    END
+.th_fail:
+    mov eax,82
     END

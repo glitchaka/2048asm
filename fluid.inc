@@ -22,7 +22,8 @@ pvelmin: .float -12
 pdamping: .float .995
 pspacing: .float 8.5
 pcohesion: .float .19
-ppressure: .float .62
+ppressure: .float .44
+contact_damp: .float .30
 pvisc: .float .32
 pnear: .float 196
 pcontact: .float 121
@@ -232,7 +233,7 @@ FN particle_pairs
     je .pp_pressure
     /* XSPH-like velocity mixing; no attraction between different liquids. */
     cmp eax,edx
-    jne .pp_inner
+    jne .pp_contact_visc
     mov edi,r14d
     mov rsi,r11
     sub rsi,r12
@@ -250,6 +251,39 @@ FN particle_pairs
     mulss xmm0,xmm3
     movss xmm1,[r11+VY]
     subss xmm1,[r15+VY]
+    mulss xmm1,xmm3
+    movss xmm2,[r15+VX]
+    addss xmm2,xmm0
+    movss [r15+VX],xmm2
+    movss xmm2,[r11+VX]
+    subss xmm2,xmm0
+    movss [r11+VX],xmm2
+    movss xmm2,[r15+VY]
+    addss xmm2,xmm1
+    movss [r15+VY],xmm2
+    movss xmm2,[r11+VY]
+    subss xmm2,xmm1
+    movss [r11+VY],xmm2
+    jmp .pp_inner
+.pp_contact_visc:
+    /* Dissipate approaching normal velocity between different gel values. */
+    comiss xmm2,[rip+pcontact]
+    ja .pp_inner
+    maxss xmm2,[rip+fmin]
+    sqrtss xmm2,xmm2
+    divss xmm0,xmm2
+    divss xmm1,xmm2
+    movss xmm3,[r11+VX]
+    subss xmm3,[r15+VX]
+    mulss xmm3,xmm0
+    movss xmm2,[r11+VY]
+    subss xmm2,[r15+VY]
+    mulss xmm2,xmm1
+    addss xmm3,xmm2
+    comiss xmm3,[rip+fzero]
+    jae .pp_inner
+    mulss xmm3,[rip+contact_damp]
+    mulss xmm0,xmm3
     mulss xmm1,xmm3
     movss xmm2,[r15+VX]
     addss xmm2,xmm0
@@ -842,10 +876,10 @@ FN draw_fluid
     sub eax,N*SZ
     lea r13,[rip+reserve_bodies]
     add r13,rax
-    /* Only the reserve band needs clearing: its kernels never reach other rows. */
-    lea rdi,[rip+field+FW*280*2]
+    /* Includes the full bounded grab displacement and its kernel radius. */
+    lea rdi,[rip+field+FW*250*2]
     xor eax,eax
-    mov ecx,FW*200/4
+    mov ecx,FW*400/4
     rep stosq
 .df_init:
     mov dword ptr [rbp-44],FW

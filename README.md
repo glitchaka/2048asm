@@ -2,6 +2,13 @@
 
 Recreación independiente de las mecánicas de Jelly X2, escrita en ensamblador x86-64 (GNU assembler, sintaxis Intel). SDL2 proporciona ventana, renderizado e entrada. Motor del juego íntegramente en ensamblador; sin JavaScript ni motor físico externo.
 
+## v0.10.1 — Agarre directo
+
+- El arrastre de un gel de la reserva deforma su nube de muestras y desplaza el centro. La liberación transfiere esa misma geometría al solver de partículas, sin regenerar una esfera. La guía usa el centro deformado y el impulso real de liberación.
+- Contacto normal amortiguado entre valores distintos, menor sobrecorrección de presión y separación ponderada por volumen en la reserva.
+- La reserva conserva un modelo reducido de cuerpos blandos: no se presenta como un solver de líquido completo. Queda pendiente validar visualmente la respuesta con la referencia original.
+- Prueba de regresión de continuidad de coordenadas y cantidad de partículas antes de avanzar la física.
+
 ## v0.10.0 — Reserva dinámica de geles
 
 - Reserva horizontal independiente del recipiente: centros con inercia, presión de contacto, anchura/altura variables y contorno por campo escalar. Modelo reducido de cuerpos blandos, no un segundo solver completo de partículas.

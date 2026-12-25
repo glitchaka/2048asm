@@ -284,7 +284,17 @@ FN drop
     sub rax,rdx
     shr rax,5
     mov edi,eax
+    cmp dword ptr [rip+launch_origin],0
+    je .drop_keys
+    call reserve_handoff
+    test eax,eax
+    jz .drop_sent
+    mov rax,[rbp-8]
+    mov dword ptr [rax+LV],0
+    jmp .drop_end
+.drop_keys:
     call fluid_spawn
+.drop_sent:
     mov dword ptr [rip+launch_vx],0
     mov dword ptr [rip+launch_vy],0
     mov edi,3
@@ -656,6 +666,10 @@ FN main
     test eax,eax
     jnz .ma_cleanup
     call test_reserve
+    mov [rbp-24],eax
+    test eax,eax
+    jnz .ma_cleanup
+    call test_handoff
     mov [rbp-24],eax
     test eax,eax
     jnz .ma_cleanup

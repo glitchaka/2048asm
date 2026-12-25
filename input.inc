@@ -264,11 +264,18 @@ FN handle_event
     mov [rip+key_dx],edi
     mov [rip+key_dy],esi
     mov dword ptr [rip+key_aim],1
+    /* Keep the final visible deformation until the handoff completes. */
+    mov eax,edi
+    add eax,[rip+drag_origin]
+    mov [rip+shot_x],eax
+    lea eax,[rsi+189]
+    mov [rip+shot_y],eax
+    mov dword ptr [rip+mouse_moved],1
     call shot_vector
-    call cancel_drag
     mov eax,[rip+drag_origin]
     mov [rip+launch_origin],eax
     call drop
+    call cancel_drag
     jmp input_again
 .in_drop:
     mov edi,[rip+key_dx]
